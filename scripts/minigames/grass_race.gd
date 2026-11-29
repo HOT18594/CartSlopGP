@@ -22,6 +22,7 @@ const FoliageBaker := preload("res://scripts/minigames/foliage_baker.gd")
 const RaceScenery := preload("res://scripts/minigames/race_scenery.gd")
 const MeadowLandmarks := preload("res://scripts/minigames/meadow_landmarks.gd")
 const RaceEffects := preload("res://scripts/minigames/race_effects.gd")
+const ItemManager := preload("res://scripts/minigames/items/item_manager.gd")
 const VehicleVisual := preload("res://scripts/vehicles/vehicle_visual.gd")
 const UiPalette := preload("res://scripts/ui/ui_palette.gd")
 const ResultScreen := preload("res://scripts/ui/result_screen.gd")
@@ -160,6 +161,12 @@ const BOT_COLORS: Array[Color] = [
 enum Phase { COUNTDOWN, RACING, FINISHED }
 
 var _spline: RefCounted
+## Spline capabilities resolved once in `_ready` instead of string `has_method`
+## lookups on every physics tick and every rival update.
+var _has_half_width: bool = false
+var _has_bank_at: bool = false
+var _has_is_in_gap: bool = false
+var _has_is_on_split_route: bool = false
 var _use_grid: bool = false
 var _road_half: float = ROAD_HALF
 var _preset: Dictionary = {}
@@ -191,6 +198,7 @@ var _rival_nearest_index: int = 0
 var _scenery: RefCounted
 var _scenery_stats: Dictionary = {}
 var _effects: Node3D
+var _item_manager: Node3D
 ## Start marshal: the pivot swings the flag arm, the flag spins on its pole.
 var _marshal_pivot: Node3D
 var _marshal_flag: Node3D
@@ -227,6 +235,7 @@ var _sector_flags: int = 1
 var _skip_progress: bool = true
 var _last_cart_pos: Vector3 = Vector3.ZERO
 var _off_timer: float = 0.0
+var _fall_off_timer: float = 0.0
 var _was_off_track: bool = false
 ## Unwrapped race time when the local cart crossed the line, -1 while racing.
 ## Placements compare this instead of the leftover metres of an overshooting
@@ -404,11 +413,18 @@ func _ready() -> void:
 			theme_dict["heights"] = height_rows
 		_spline = KenneyTiles.build(self, grid_rows, theme_dict)
 		_use_grid = _spline != null
-		_road_half = KenneyTiles.ROAD_HALF if _use_grid else ROAD_HALF
+		if _use_grid and _spline.has_method("half_width_at"):
+			_road_half = float(_spline.call("half_width_at", START_DISTANCE))
+		else:
+			_road_half = KenneyTiles.ROAD_HALF if _use_grid else ROAD_HALF
 	else:
 		_spline = TrackSpline.new(_preset)
 		_use_grid = false
 		_road_half = ROAD_HALF
+	_has_half_width = _spline.has_method("half_width_at")
+	_has_bank_at = _spline.has_method("bank_at")
+	_has_is_in_gap = _spline.has_method("is_in_gap")
+	_has_is_on_split_route = _spline.has_method("is_on_split_route")
 	_track_points = _spline.points
 	_track_cumulative = _spline.cumulative
 	_track_total = maxf(_spline.total_length, 1.0)
@@ -443,6 +459,7 @@ func _ready() -> void:
 	_build_theme()
 	_build_rivals()
 	_build_overlay()
+	_build_mystery_items()
 	_build_tyre_smoke()
 	_start_ambience()
 
@@ -503,6 +520,56 @@ func _build_theme() -> void:
 		theme_script.call("build", self, _spline)
 
 
+func _build_mystery_items() -> void:
+	if _spline == null:
+		return
+	_item_manager = ItemManager.new()
+	_item_manager.name = "MysteryItemManager"
+	add_child(_item_manager)
+	_item_manager.call("setup", self, _spline, _canvas)
+
+
+func broadcast_item_event(kind: String, payload: Dictionary) -> void:
+	## Local intent -> wire. A host fans an event out to every scene-ready
+	## peer; a client can only report to the host, which relays it to the rest
+	## of the field (3-8 player races would otherwise miss cross-peer events).
+	if not _multiplayer or not Network.is_session_active() \
+			or not Network.is_connected_to_server() or multiplayer.multiplayer_peer == null:
+		return
+	var my_id: int = multiplayer.get_unique_id()
+	if Network.is_host:
+		for target_peer: int in multiplayer.get_peers():
+			if Network.is_scene_ready(target_peer):
+				rpc_id(target_peer, "_net_item_event", my_id, kind, payload)
+	elif Network.is_scene_ready(1):
+		rpc_id(1, "_net_item_event", my_id, kind, payload)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _net_item_event(sender_id: int, kind: String, payload: Dictionary) -> void:
+	var remote_sender: int = _rpc_sender()
+	if remote_sender <= 0:
+		return
+	# The relaying peer is the authority on who fired the event; the payload's
+	# own sender field is only a hint a client could spoof.
+	var origin_id: int = remote_sender
+	if Network.is_host:
+		# Fan the event out to every other scene-ready peer, then apply it here.
+		for peer_id: int in multiplayer.get_peers():
+			if peer_id != origin_id and Network.is_scene_ready(peer_id):
+				rpc_id(peer_id, "_net_item_event", origin_id, kind, payload)
+	elif remote_sender == 1:
+		# A client only trusts the host's relayed copy of an item event.
+		origin_id = sender_id if sender_id > 0 else 1
+		if multiplayer.multiplayer_peer != null \
+				and origin_id == multiplayer.get_unique_id():
+			return
+	else:
+		return
+	if _item_manager != null:
+		_item_manager.call("on_remote_item_event", origin_id, kind, payload)
+
+
 func _surface_grip_for(distance: float) -> float:
 	## Grip multiplier at an arc-length position, sampled from the map data.
 	var total: float = maxf(_spline.total_length, 0.001)
@@ -525,7 +592,8 @@ func _update_surface_grip(player_s: float) -> void:
 func _track_transform(distance: float, lateral: float = 0.0, height: float = 0.2) -> Transform3D:
 	var frame: Dictionary = _spline.sample(distance)
 	var base_y: float = KenneyTiles.ROAD_SURFACE if _use_grid else 0.0
-	var position: Vector3 = frame["position"] + frame["right"] * lateral + Vector3.UP * (base_y + height)
+	var up: Vector3 = frame.get("up", Vector3.UP) as Vector3
+	var position: Vector3 = (frame["position"] as Vector3) + (frame["right"] as Vector3) * lateral + up * (base_y + height)
 	return Transform3D(Basis(Vector3.UP, _spline.yaw_at(distance)), position)
 
 
@@ -1228,13 +1296,18 @@ func _track_surface_transform(distance: float, lateral: float = 0.0,
 	var frame: Dictionary = _spline.sample(distance)
 	var base_y: float = KenneyTiles.ROAD_SURFACE if _use_grid else 0.0
 	var forward: Vector3 = (frame["forward"] as Vector3).normalized()
-	var right: Vector3 = (frame["right"] as Vector3)
-	right.y = 0.0
-	right = right.normalized()
-	var up: Vector3 = right.cross(forward).normalized()
-	if up.y < 0.0:
-		up = -up
-	right = forward.cross(up).normalized()
+	var right: Vector3 = (frame["right"] as Vector3).normalized()
+	var up: Vector3
+	if frame.has("up"):
+		up = (frame["up"] as Vector3).normalized()
+		right = forward.cross(up).normalized()
+	else:
+		right.y = 0.0
+		right = right.normalized()
+		up = right.cross(forward).normalized()
+		if up.y < 0.0:
+			up = -up
+		right = forward.cross(up).normalized()
 	var basis := Basis(right, up, -forward)
 	var pos: Vector3 = (frame["position"] as Vector3) + right * lateral + up * (base_y + height)
 	return Transform3D(basis, pos)
@@ -1302,11 +1375,9 @@ func _grid_boost_distances(target_count: int) -> PackedFloat32Array:
 		var steps: int = 32
 		for idx in steps:
 			var s: float = total * (0.12 + 0.80 * float(idx) / float(steps))
-			if absf(_spline.curvature_at(s, 4.0)) > 0.012:
+			if _spline.has_method("is_in_gap") and (bool(_spline.call("is_in_gap", s)) or bool(_spline.call("is_in_gap", s + 10.0)) or bool(_spline.call("is_in_gap", s - 10.0))):
 				continue
-			var y_a: float = (_spline.sample(s - 3.0)["position"] as Vector3).y
-			var y_b: float = (_spline.sample(s + 3.0)["position"] as Vector3).y
-			if absf(y_b - y_a) > 0.02:
+			if absf(_spline.curvature_at(s, 4.0)) > 0.022:
 				continue
 			candidates.append(s)
 	if candidates.is_empty():
@@ -2306,7 +2377,11 @@ func _tick_rivals(delta: float) -> void:
 			rival["stuck"] = float(rival["stuck"]) + delta
 		else:
 			rival["stuck"] = maxf(float(rival["stuck"]) - delta * 2.0, 0.0)
-		if float(track_distance) > _road_half + 7.5 or node.global_position.y < -8.0:
+		var rival_half: float = float(_spline.call("half_width_at", s)) \
+			if _has_half_width else _road_half
+		var rival_split: bool = _has_is_on_split_route \
+			and bool(_spline.call("is_on_split_route", node.global_position))
+		if (not rival_split and float(track_distance) > rival_half + 8.5) or node.global_position.y < -12.0:
 			rival["off_time"] = float(rival["off_time"]) + delta
 		else:
 			rival["off_time"] = 0.0
@@ -4017,6 +4092,10 @@ func _reset_race_progress(force: bool = false) -> void:
 	## previous clock, laps, sector flags or finish bookkeeping. A normal
 	## countdown never rewinds a cart that is already racing; an authoritative
 	## server start does.
+	## Items are flushed before the early-out: a rematch or a re-issued start
+	## must never inherit a stale held item, roulette or dropped trap.
+	if _item_manager != null and _item_manager.has_method("reset_all"):
+		_item_manager.call("reset_all")
 	if not force and (_phase == Phase.RACING or not _lap_times.is_empty()):
 		return
 	_race_time = 0.0
@@ -4030,6 +4109,7 @@ func _reset_race_progress(force: bool = false) -> void:
 	_prev_s = _spline.wrap_distance(_start_s) if _spline != null else _start_s
 	_unwrapped = _start_s
 	_off_timer = 0.0
+	_fall_off_timer = 0.0
 	_was_off_track = false
 	_barrier_cooldown = 0.0
 	_last_forward_speed = 0.0
@@ -4402,15 +4482,62 @@ func _tick_race(delta: float) -> void:
 		_wrong_way_timer = maxf(_wrong_way_timer - delta * 2.0, 0.0)
 
 	var lateral: float = absf((_cart.global_position - closest_point).dot(right))
+	var local_half: float = float(_spline.call("half_width_at", s)) \
+		if _has_half_width else _road_half
+	var on_split: bool = _has_is_on_split_route \
+		and bool(_spline.call("is_on_split_route", _cart.global_position))
 	# Hysteresis: leave the road at the curb (or past the grid run-off apron),
 	# come back only once clearly inside it, so a scrape cannot flip the warning
 	# and the slowdown on and off every frame.
-	var off_limit: float = (_road_half + 2.1) if _use_grid else (ROAD_HALF + 1.1)
-	var back_on: float = (_road_half + 1.4) if _use_grid else (ROAD_HALF + 0.5)
+	var off_limit: float = (local_half + 2.3) if _use_grid else (ROAD_HALF + 1.1)
+	var back_on: float = (local_half + 1.5) if _use_grid else (ROAD_HALF + 0.5)
+	var bank_rad: float = float(_spline.call("bank_at", s)) if _has_bank_at else 0.0
+	var bank_drop: float = absf(sin(bank_rad)) * (local_half + 1.2)
+	var expected_road_y: float = closest_point.y + (KenneyTiles.ROAD_SURFACE if _use_grid else ROAD_Y)
+	var in_gap: bool = _has_is_in_gap and (
+		bool(_spline.call("is_in_gap", s))
+		or bool(_spline.call("is_in_gap", s - 12.0))
+		or bool(_spline.call("is_in_gap", s + 12.0))
+	)
+	# A chasm carves the deck away, so a kart inside one is legitimately far
+	# below the road line. Only treat a gap as safe while the kart is still up
+	# near the deck: once it drops into the hole the fall/respawn checks below
+	# must fire, otherwise it falls forever (softlock).
+	var near_gap_deck: bool = in_gap and _cart.global_position.y > expected_road_y - 2.0
+	var under_road: bool = (not on_split) and (not near_gap_deck) \
+		and (_cart.global_position.y < expected_road_y - bank_drop - 3.2)
+	var in_void_or_water: bool = (not on_split) and (not near_gap_deck) \
+		and (_cart.global_position.y < -2.8)
+	var far_off_road: bool = (not on_split) and (lateral > local_half + 7.5)
+	# Hard floor failsafe: whatever the map shape, nothing may fall forever.
+	var in_hard_void: bool = _cart.global_position.y < -12.0
+
 	var was_off: bool = _was_off_track
-	var off: bool = lateral > (back_on if _was_off_track else off_limit)
+	var off: bool = (not on_split) and (
+		lateral > (back_on if _was_off_track else off_limit)
+		or under_road
+		or in_void_or_water
+	)
 	_was_off_track = off
-	if off:
+	if in_hard_void:
+		# Failsafe: a kart below the world floor is respawned at once, never
+		# after a delay it cannot survive.
+		_fall_off_timer = 0.0
+		_off_timer = 0.0
+		_respawn(_gap_safe_respawn_s(s))
+	elif under_road or in_void_or_water or far_off_road:
+		_fall_off_timer += delta
+		var return_delay: float = 0.45 if in_void_or_water else 0.95
+		if _offtrack_label != null:
+			_offtrack_label.text = "OFF TRACK  ·  RETURNING..."
+			_offtrack_label.add_theme_color_override("font_color", UiPalette.RED)
+			_offtrack_label.visible = true
+		if _fall_off_timer >= return_delay:
+			_fall_off_timer = 0.0
+			_off_timer = 0.0
+			_respawn(_gap_safe_respawn_s(s))
+	elif off:
+		_fall_off_timer = maxf(_fall_off_timer - delta * 2.0, 0.0)
 		_off_timer += delta
 		if not was_off:
 			_offtrack_label.text = "OFF TRACK  ·  EASE BACK IN"
@@ -4418,13 +4545,14 @@ func _tick_race(delta: float) -> void:
 			_offtrack_label.visible = true
 			_pop_label(_offtrack_label)
 		_cart.max_speed = _base_max_speed * 0.55
-		# Only pull a kart back once it is really out (past the barrier or the
-		# grass) or has been stuck out there for a while. The respawn point is
-		# forward of the current arc length, never behind it.
-		if _off_timer > 4.5 or lateral > _road_half + 12.5 or _cart.global_position.y < -8.0:
-			_respawn(s)
+		# Snappy return when clearly stuck off the road verge.
+		if _off_timer > 1.85 or lateral > local_half + 12.0:
+			_fall_off_timer = 0.0
+			_off_timer = 0.0
+			_respawn(_gap_safe_respawn_s(s))
 	else:
 		_off_timer = 0.0
+		_fall_off_timer = 0.0
 		_offtrack_label.visible = false
 		_cart.max_speed = _base_max_speed
 
@@ -4436,7 +4564,7 @@ func _tick_race(delta: float) -> void:
 	var forward_speed: float = _cart.velocity.dot(forward)
 	var lost: float = _last_forward_speed - forward_speed
 	_last_forward_speed = forward_speed
-	var barrier_edge: float = (_road_half + 0.6) if _use_grid else (ROAD_HALF - 1.4)
+	var barrier_edge: float = (local_half + 0.6) if _use_grid else (ROAD_HALF - 1.4)
 	if lost > BARRIER_HIT_SPEED_LOSS and lateral > barrier_edge \
 			and _barrier_cooldown <= 0.0:
 		_barrier_cooldown = 1.2
@@ -4635,10 +4763,30 @@ func _set_result_title(place: int) -> void:
 		else ("PODIUM FINISH!" if place <= 3 else "RACE COMPLETE")
 
 
+func _gap_safe_respawn_s(s: float) -> float:
+	## A chasm has no road under it, so respawning at the kart's own arc
+	## position drops it straight back into the hole. Walk backwards onto the
+	## last solid takeoff deck and add a 4 m margin so the kart lands cleanly.
+	if not _has_is_in_gap:
+		return s
+	if not bool(_spline.call("is_in_gap", s)):
+		return s
+	var probe: float = s
+	for _step in 10:
+		probe -= 4.0
+		if not bool(_spline.call("is_in_gap", probe)):
+			return _spline.wrap_distance(probe - 4.0)
+	return _spline.wrap_distance(probe)
+
+
 func _safe_respawn_transform(s: float) -> Transform3D:
 	## Respawn on the centreline only if the spot is clear; otherwise search
 	## along the track and across the road. A blind centreline respawn can drop
 	## a kart inside another kart or a barrier.
+	##
+	## The arc position is first nudged out of any chasm: respawning over a gap
+	## used to put the kart back in mid-air and start the fall all over again.
+	s = _gap_safe_respawn_s(s)
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var shape := SphereShape3D.new()
 	shape.radius = 1.15

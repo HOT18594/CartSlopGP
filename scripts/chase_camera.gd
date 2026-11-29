@@ -26,10 +26,11 @@ extends SpringArm3D
 @export var impact_shake_scale: float = 1.0 ## Multiplier on every add_shake() request.
 
 @export_group("Feel")
-@export var bank_strength: float = 0.042 ## Camera roll into normal corners (radians).
-@export var drift_bank_min: float = 0.080 ## Minimum camera roll into a committed drift (~4.6 deg).
-@export var drift_bank_max: float = 0.105 ## Maximum camera roll into a committed drift (~6.0 deg).
-@export var drift_peek_offset: float = 0.42 ## Horizontal framing peek (m) toward the inside of a drift.
+@export var bank_strength: float = 0.048 ## Camera roll into normal corners (radians).
+@export var road_bank_follow: float = 0.45 ## Share of road/terrain banking rolled into camera (0-1).
+@export var drift_bank_min: float = 0.085 ## Minimum camera roll into a committed drift (~4.9 deg).
+@export var drift_bank_max: float = 0.115 ## Maximum camera roll into a committed drift (~6.6 deg).
+@export var drift_peek_offset: float = 0.44 ## Horizontal framing peek (m) toward the inside of a drift.
 @export var vertical_lag: float = 0.06 ## Camera height lag against vertical speed.
 @export var vertical_lag_max: float = 0.45 ## Max height lag while jumping/falling (m).
 @export var fov_punch_decay: float = 7.0 ## How fast a punch_fov() kick fades (higher = snappier).
@@ -43,6 +44,9 @@ var _pitch_offset: float = 0.0
 var _yaw_smooth: float = 0.0
 var _speed_smooth: float = 0.0
 var _smoothed_fov: float = 70.0 ## Exponentially smoothed base+speed+boost FOV before punch.
+## Extra FOV headroom granted while Ultra Boost is live. Smoothly decayed so the
+## ceiling never snaps back down in a single frame when the boost expires.
+var _fov_headroom: float = 0.0
 var _trauma: float = 0.0 ## 0-1 impact energy; actual shake is trauma squared.
 var _shake_time: float = 0.0
 var _fov_punch: float = 0.0 ## Transient FOV offset added AFTER smoothing for frame-1 snap.
@@ -80,12 +84,21 @@ func _process(delta: float) -> void:
 
 	# Speed response: smooth base+speed+boost FOV first, then add _fov_punch
 	# AFTER smoothing so boost and mini-turbo FOV kicks snap immediately on frame 1!
+	var ultra_active: bool = _cart.is_ultra_boosting()
 	var boost_fov: float = _cart.boost_visual * _cart.boost_fov_bonus * motion_scale
+	if ultra_active:
+		boost_fov += 10.5 * motion_scale
+	# FOV headroom eases in AND out; the ceiling is what used to snap down the
+	# instant a 12 s Ultra Boost ended, cutting the view by 10 degrees in one
+	# frame. Lerping it keeps the release smooth.
+	_fov_headroom = lerpf(_fov_headroom, 10.0 if ultra_active else 0.0,
+		1.0 - exp(-3.5 * delta))
+	var fov_ceiling: float = max_fov + _fov_headroom
 	var target_fov: float = clampf(
-		base_fov + fov_speed_multiplier * speed_frac + boost_fov, 60.0, max_fov)
+		base_fov + fov_speed_multiplier * speed_frac + boost_fov, 60.0, fov_ceiling)
 	_smoothed_fov = lerpf(_smoothed_fov, target_fov, 1.0 - exp(-5.0 * delta))
 	var effective_punch: float = _fov_punch * motion_scale
-	_camera.fov = clampf(_smoothed_fov + effective_punch, 60.0, max_fov)
+	_camera.fov = clampf(_smoothed_fov + effective_punch, 60.0, fov_ceiling)
 	current_fov = _camera.fov
 	_fov_punch = lerpf(_fov_punch, 0.0, 1.0 - exp(-fov_punch_decay * delta))
 
@@ -113,16 +126,22 @@ func _process(delta: float) -> void:
 
 	var lateral_speed: float = _cart.velocity.dot(_cart.global_transform.basis.x)
 	var steer: float = _cart.steer_smoothed
-	var roll_target: float = 0.0
+	var terrain_roll: float = _cart.get_ground_roll() * road_bank_follow * roll_scale
+	if not is_finite(terrain_roll):
+		terrain_roll = 0.0
+	# Terrain banking and drift/steering bank are clamped separately: one shared
+	# clamp let a heavily banked road flatten the drift apex feel (and vice versa).
+	terrain_roll = clampf(terrain_roll, -0.16, 0.16)
+	var roll_target: float = terrain_roll
 	if grounded_drift:
 		var drift_bank_mag: float = lerpf(
 			drift_bank_min, drift_bank_max, clampf(_cart.slide_amount, 0.0, 1.0))
-		roll_target = float(drift_dir) * drift_bank_mag * roll_scale
+		roll_target += float(drift_dir) * drift_bank_mag * roll_scale
 	else:
 		var normal_roll: float = steer * bank_strength * 0.65 * speed_frac \
 			+ clampf(lateral_speed / 9.0, -1.0, 1.0) * bank_strength * 0.55
-		roll_target = clampf(normal_roll * roll_scale, -bank_strength, bank_strength)
-	_roll = lerpf(_roll, roll_target, 1.0 - exp(-6.5 * delta))
+		roll_target += clampf(normal_roll * roll_scale, -0.12, 0.12)
+	_roll = lerpf(_roll, roll_target, 1.0 - exp(-6.8 * delta))
 
 	# Trauma-squared shake: light taps barely register, big hits punch hard.
 	_trauma *= exp(-shake_decay * delta)
@@ -130,14 +149,14 @@ func _process(delta: float) -> void:
 	if _trauma < 0.004:
 		_trauma = 0.0
 	var shake_strength: float = _trauma * _trauma * shake_scale
-	var roll_applied: float = clampf(_roll, -0.13, 0.13)
+	var roll_applied: float = clampf(_roll, -0.26, 0.26)
 	if shake_strength > 0.0001:
 		var noise_x: float = sin(_shake_time * 41.0) * sin(_shake_time * 17.3 + 1.7)
 		var noise_y: float = cos(_shake_time * 37.7 + 0.4) * sin(_shake_time * 13.1)
 		var noise_z: float = sin(_shake_time * 29.3 + 2.1) * cos(_shake_time * 11.7)
 		_camera.h_offset = _drift_h_offset + noise_x * shake_max_offset * shake_strength
 		_camera.v_offset = noise_y * shake_max_offset * shake_strength
-		roll_applied = clampf(roll_applied + noise_z * 0.025 * shake_strength, -0.15, 0.15)
+		roll_applied = clampf(roll_applied + noise_z * 0.025 * shake_strength, -0.28, 0.28)
 	else:
 		_camera.h_offset = _drift_h_offset
 		_camera.v_offset = 0.0
@@ -187,6 +206,7 @@ func reset_camera() -> void:
 	_fov_punch = 0.0
 	_lag_z = 0.0
 	_roll = 0.0
+	_fov_headroom = 0.0
 	_drift_h_offset = 0.0
 	_pitch_offset = 0.0
 	_smoothed_fov = base_fov

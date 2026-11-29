@@ -35,6 +35,56 @@ func _init() -> void:
 	offset_bottom = -12.0
 
 
+func _ready() -> void:
+	# Q02: redraw immediately when the player swaps keyboard ↔ gamepad. The
+	# signal may not exist on older builds, so treat it as optional.
+	var input_setup: Node = InputSetup
+	if input_setup != null and input_setup.has_signal("input_device_changed"):
+		var device_cb := Callable(self, "_on_input_device_changed")
+		if not input_setup.is_connected("input_device_changed", device_cb):
+			input_setup.connect("input_device_changed", device_cb)
+	queue_redraw()
+
+
+func _on_input_device_changed(_device: Variant = null) -> void:
+	## The device-changed signal may carry an id/bool; the optional parameter
+	## keeps both signal arities safe.
+	queue_redraw()
+
+
+func _input_device_is_gamepad() -> bool:
+	## Safe read: headless boots / older builds may not expose the property.
+	return InputSetup != null and bool(InputSetup.get("last_input_is_gamepad"))
+
+
+func _display_key_text() -> String:
+	## Display-only: the stored `key_text` is never mutated, so switching back
+	## to keyboard/mouse restores the authored prompt exactly.
+	if not _input_device_is_gamepad():
+		return key_text
+	if key_text == "E":
+		var upper: String = controls_hint.to_upper()
+		if upper.contains("LOAD") or upper.contains("CRATE"):
+			return "LB"
+		return "B"
+	return key_text
+
+
+func _display_controls_text() -> String:
+	## Display-only gamepad translation of the stored `controls_hint` strip.
+	if not _input_device_is_gamepad():
+		return controls_hint
+	var text: String = controls_hint
+	text = text.replace("WASD", "STICK")
+	text = text.replace("SPACE", "A")
+	text = text.replace("SHIFT", "X")
+	text = text.replace("E SLAM", "B SLAM")
+	text = text.replace("E JUKE", "B JUKE")
+	text = text.replace("E LOAD", "LB LOAD")
+	text = text.replace("[E]", "[LB]")
+	return text
+
+
 func _para(x0: float, y0: float, w: float, h: float, sk: float) -> PackedVector2Array:
 	return PackedVector2Array([
 		Vector2(x0 + sk, y0),
@@ -102,18 +152,26 @@ func _draw() -> void:
 		var content_x: float = cur_x + sk + 10.0
 		var content_w: float = ab_w - 22.0
 
-		# Big unmistakable [E] Keycap badge on left (when key_text is non-empty)
-		if not key_text.is_empty():
+		# Big unmistakable [E]/[LB] Keycap badge on left (when key_text is non-empty)
+		var ktxt: String = _display_key_text()
+		if not ktxt.is_empty():
 			var kw: float = 42.0
 			var kh: float = 42.0
 			var ky: float = y0 + (card_h - kh) * 0.5
-			var kpts: PackedVector2Array = _para(cur_x + sk * 0.5 + 8.0, ky, kw, kh, 6.0)
+			var kx: float = cur_x + sk * 0.5 + 8.0
+			var kpts: PackedVector2Array = _para(kx, ky, kw, kh, 6.0)
 			var kfill: Color = ability_color if ready else Color(0.18, 0.21, 0.34, 0.96)
 			draw_colored_polygon(kpts, kfill)
 			draw_polyline(_closed(kpts), UiPalette.INK, 2.8, true)
 			var kcol: Color = UiPalette.INK if ready else Color(0.82, 0.86, 0.95, 0.92)
-			draw_string(TITLE_FONT, Vector2(cur_x + sk * 0.5 + 11.0, ky + 32.0), key_text,
-				HORIZONTAL_ALIGNMENT_CENTER, kw, 25, kcol)
+			# Two-character "LB" shrinks to fit the keycap instead of clipping.
+			var kfsz: int = 25
+			while kfsz > 13 and TITLE_FONT.get_string_size(
+					ktxt, HORIZONTAL_ALIGNMENT_LEFT, -1, kfsz).x > kw - 10.0:
+				kfsz -= 1
+			var kasc: float = TITLE_FONT.get_ascent(kfsz)
+			draw_string(TITLE_FONT, Vector2(kx + 3.0, ky + kh * 0.5 + kasc * 0.36), ktxt,
+				HORIZONTAL_ALIGNMENT_CENTER, kw, kfsz, kcol)
 			content_x = cur_x + sk * 0.5 + kw + 22.0
 			content_w = ab_w - kw - 34.0
 
@@ -146,10 +204,11 @@ func _draw() -> void:
 			draw_string(BODY_FONT, Vector2(content_x, y0 + 50.0), ability_sub,
 				HORIZONTAL_ALIGNMENT_LEFT, content_w, 14, Color(0.84, 0.88, 0.96, 0.92))
 
-	# 3. Crisp single-line controls hint beneath the dock
-	if not controls_hint.is_empty():
+	# 3. Crisp single-line controls hint beneath the dock (device-aware)
+	var hint_text: String = _display_controls_text()
+	if not hint_text.is_empty():
 		var hint_y: float = y0 + card_h + 18.0
-		draw_string(BODY_FONT, Vector2(0.0, hint_y + 1.5), controls_hint,
+		draw_string(BODY_FONT, Vector2(0.0, hint_y + 1.5), hint_text,
 			HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(0.02, 0.02, 0.08, 0.88))
-		draw_string(BODY_FONT, Vector2(0.0, hint_y), controls_hint,
+		draw_string(BODY_FONT, Vector2(0.0, hint_y), hint_text,
 			HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(0.92, 0.94, 0.98, 0.84))

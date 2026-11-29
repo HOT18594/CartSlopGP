@@ -143,6 +143,7 @@ var _half_width: float = 5.5
 var _usable: float = 4.0
 var _centres: PackedVector3Array = PackedVector3Array()
 var _rights: PackedVector3Array = PackedVector3Array()
+var _usable_widths: PackedFloat32Array = PackedFloat32Array()
 var _offsets: PackedFloat32Array = PackedFloat32Array()
 var _inside: PackedFloat32Array = PackedFloat32Array()
 var _lines: Array[PackedFloat32Array] = []
@@ -443,8 +444,10 @@ func update(delta: float, node: CartPlayer, progress: float,
 	if mode != line_mode:
 		line_mode = mode
 		line_changes += 1
+	var local_usable: float = lerpf(_usable_widths[index], _usable_widths[next], blend) \
+		if _usable_widths.size() == _count else _usable
 	var lateral: float = clampf(line_offset + _lane_bias + avoid + dynamic,
-		-_usable, _usable)
+		-local_usable, local_usable)
 	var target: Vector3 = centre + line_right * lateral
 	var local_target: Vector3 = node.to_local(target)
 	var desired_steer: float = atan2(-local_target.x, -local_target.z) * _steer_gain
@@ -525,14 +528,18 @@ func _build_line() -> void:
 	_length = _spline.total_length
 	_centres.resize(_count)
 	_rights.resize(_count)
+	_usable_widths.resize(_count)
 	_offsets.resize(_count)
 	_inside.resize(_count)
 	_curvature.resize(_count)
+	var has_var_width: bool = _spline.has_method("half_width_at")
 	for i in _count:
 		var distance: float = float(i) * _step
 		var frame: Dictionary = _spline.sample(distance)
 		_centres[i] = frame["position"]
 		_rights[i] = frame["right"]
+		var hw: float = float(_spline.call("half_width_at", distance)) if has_var_width else _half_width
+		_usable_widths[i] = maxf(hw - EDGE_MARGIN, 0.8)
 		_curvature[i] = _spline.curvature_at(distance, 6.0)
 	for i in _count:
 		var strength: float = sqrt(clampf(absf(_curvature[i]) / CURVE_FULL,
@@ -540,7 +547,7 @@ func _build_line() -> void:
 		# A positive curvature turns left, so the inside is the negative `right`
 		# side. Strength keeps the line on the centreline through gentle bends.
 		var inside: float = -signf(_curvature[i]) if strength > 0.02 else 0.0
-		_inside[i] = inside * _usable * INSIDE_SHARE * strength
+		_inside[i] = inside * _usable_widths[i] * INSIDE_SHARE * strength
 	_lines.clear()
 	for style in LINE_COUNT:
 		_lines.append(_smooth_offsets(_raw_line(style)))
@@ -565,7 +572,8 @@ func _raw_line(style: int) -> PackedFloat32Array:
 				value = _inside[(i - late_shift + _count) % _count]
 			LINE_DEFEND:
 				value = _inside[i] * DEFEND_SHARE
-		line[i] = clampf(value, -_usable, _usable)
+		var w_lim: float = _usable_widths[i] if _usable_widths.size() == _count else _usable
+		line[i] = clampf(value, -w_lim, w_lim)
 	return line
 
 

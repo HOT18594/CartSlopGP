@@ -12,43 +12,90 @@ Hop-drift a twin-thruster Hero Shopping Cart or custom-painted Pro Racer across 
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-2dcb70?style=for-the-badge)](https://github.com/HOT18594/CartSlopGP/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-ff4f8b?style=for-the-badge)](LICENSE)
 
-[**Download latest release**](https://github.com/HOT18594/CartSlopGP/releases/latest) · [**Circuits**](#5-high-verticality-racing-circuits) · [**Party Modes**](#3-party-modes--9-unique-3d-arenas) · [**Controls**](#controls) · [**Multiplayer**](#multiplayer-online--lan) · [**Build from Source**](#build-from-source)
+[**Download latest release**](https://github.com/HOT18594/CartSlopGP/releases/latest) · [**What's New in 0.8.8**](#whats-new-in-v088) · [**Circuits**](#5-high-verticality-racing-circuits) · [**Party Modes**](#3-party-modes--9-unique-3d-arenas) · [**Vehicles**](#vehicles) · [**Controls**](#controls) · [**Multiplayer**](#multiplayer-online--lan) · [**Build from Source**](#build-from-source)
 
 </div>
 
 ---
 
-## Highlights in v0.8.7 — LAN Latency Fix, Authoritative Leaderboards, Cartoon Feel, Living Worlds & Browser Overhaul
+## What's New in v0.8.8
 
-![Glacier Pass Northern Lights](assets/ui/art/preview_glacier.png)
+**v0.8.8** rebuilds all five circuits on one parametric banked ribbon engine, drops a five-ability **Mystery Box** system onto every track with host-relayed 3–8 player sync, and reopens the Garage as a **Zenless Zone Zero–inspired horizontal-scroll showroom** for the full **8-vehicle roster** — every car redrawn with clean comic-ink outlines, glossy clearcoat and flush-embedded signature parts.
 
-- **Same-LAN ping slashed from 50-70 ms to 6-7 ms** — online rooms now connect **directly** between LAN peers instead of relaying every packet through the Pi (3 s direct probe with silent relay fallback), the Cloudflare WARP/public-relay hairpin is fixed, TCP_NODELAY is actually applied to the host tunnel (it was silently rejected), every live probe/stream rides one persistent HTTP keep-alive connection, and **Pi server 1.9.0** removes a relay-budget bug that was dropping ~13% of datagrams at normal load. Forced-relay LAN ping measures ~27-34 ms; relay RTT p95 is 10.86 ms.
-- **One authoritative leaderboard — no more different final standings** — the host now broadcasts revisioned, deterministic final standings to every client; finishes are reported on a reliable channel so a race can no longer stall on "WAITING FOR 1 PLAYER", close finishes are RTT-compensated instead of packet-arrival ordered, tied knockout/HUD orders are deterministic, and car selection / paint / tune / `PICK OWN`-`SHARED` policy resync when each player enters the match.
-- **Cartoon vehicle feel & accurate physics** — fixed the Glacier Pass ramp collider (it was 0.68 m against a 2.82 m visible kicker, so karts drove through the top of the jump), fixed the inside-out Stadium Circuit grandstands, removed the residual vehicle hover (up to 142 mm on the race car), audited every map's geometry/colliders and hitboxes, and added squash-and-stretch, body roll, landing compression and springy suspension flex for **your cart and every remote cart** — purely visual, no extra netcode.
-- **Living worlds & expressive effects** — 7 themed layered GPU ambient systems (blizzard, dust, chaff, embers, sea mist, confetti, leaves) with wind, turbulence and performance tiers; per-car tyre/drift marks with unique tread widths/styles, seven surface palettes and **one draw per cart** (remote carts included); subtle main-menu particles; and a three-deck music engine with equal-power crossfades so audio never hard-cuts.
-- **Browser builds that stay current, lean and branded** — a dedicated **Web Low-Spec** profile (auto-detected: 0.5× render scale, 30 fps, ETC2-only textures, no MSAA/shadows, 1600×900 canvas cap) and a Cloudflare **R2 + CDN Worker** package bring first-load transfer to **111 MB gzip / 106.5 MB Brotli** (−33 %) with immutable caching and Brotli/Gzip negotiation while the Pi stays dedicated to relay/API. Every web export is stamped with `version.json`, and the build/stage/deploy/`/play` paths refuse or flag a stale client — plus a new official-branding website and logo parity across `/play`, login and console pages.
-- **Main menu gains MAPMAKER & living backdrops** — the rail is now **`SINGLEPLAYER` → `MULTIPLAYER` → `MAPMAKER` → `GARAGE`**. `MAPMAKER` is a padlocked greyed teaser that opens a slanted **`COMING SOON :D`** dialog with a single confetti burst, and menu/lobby backdrops are now independent shuffled slideshows (random 8-12 s beat, smooth crossfades, no back-to-back repeats) that mouse hover/focus can no longer disturb.
-- **Lobby, end screens, bot slots and caret polish** — the lobby map preview is a black-slanted card with subtle 3D-like sway, emotes are now chrome-free bold coloured text + a small sender name (random spawn, wiggle up, fade out, fully synced), host/guest end screens are split cleanly (hosts keep lobby controls; guests get an animated `Waiting for host...` + a confirmed `LEAVE LOBBY`), bots occupy real 8-slot lobby seats as **`BOT 1…5`** with a robot icon, host-movable teams and Auto-Arrange parity across peers, and every text field has a visible 0.5 s high-contrast caret.
-- **100% black slanted UI, including all four multiplayer end screens** — shared `UiKit`/`SlantedShell` primitives replace duplicated hand-painted shells, legacy cream/rounded theme fallbacks are removed, and every game-end card (Racing, Knockout, Deliver, Blast Tag) is rebuilt on one `ResultScreen` builder with scrolling standings capped to the 720p safe box, a uniform button matrix and a closed keyboard/gamepad focus ring.
-- **Bug fixes across all three passes** — multiplayer **RACE AGAIN / PLAY AGAIN** now really restarts the match on every peer in all four modes, `settings.cfg` saves atomically (power-loss safe), gamepad can open the scoreboard (Select/View), Web builds hide dead MULTIPLAYER/QUIT/UPDATE paths, solo play auto-pauses on focus loss, late joiners receive the final standings, version-gated joins reject mismatched builds, and host-loss/host-disconnect now shows a **HOST DISCONNECTED** overlay instead of dumping everyone to a fresh lobby.
-- **Server v2.0.0 prepared (not deployed)** — repository server source now has compact/cached APIs, a Health admin tab, `/play` Range/resume delivery, capacity-aware room admission (bots occupy seats), and a corrected TLS relay pump, wire-compatible with all 0.8.x clients.
+### Mystery Boxes & the 5-Ability Item System
+
+![Mystery Boxes and Slanted Item HUD on Stadium Circuit](docs/assets/showcase/v088_mystery_boxes.jpg)
+
+Animated 3D **Mystery Box** rows now line every circuit — including bonus risk-reward boxes tucked onto split routes — and the slanted dark-glass **Item HUD** reveals each roll on a physical scrolling reel with speed-blur lock-in, a charges badge, a 12-second HYPER OVERDRIVE bar and device-aware **`[E]` / `[LB]`** prompts that switch live with your last input device.
+
+| Item | Uses | What it does |
+| :--- | :---: | :--- |
+| **Ultra Boost** | ×1 | Fires **12 s of HYPER OVERDRIVE** — max-speed nitro with its own HUD bar and speed lines. |
+| **Mega Shockwave** | ×1 | Radial shockwave that blasts every rival in range off the racing line. |
+| **Slop Trap** | ×2 | Drops a pair of toxic slicks behind you to punish anyone tailing your bumper. |
+| **Slop Seeker** | ×2 | Homing rocket that locks onto the rival ahead — its target sees a top-center **`! INCOMING SEEKER !`** badge and can still out-drive it. |
+| **Triple Turbo** | ×3 | Three staged nitro surges: pop one now, save the rest for the closing corners. |
+
+- **Comeback-weighted rolls** — the loot table shifts with your live placement and the gap to the leader, so the back of the pack is far more likely to roll **Ultra Boost** and **Mega Shockwave** than the leader is. No rubber-banding on the karts themselves; the boost only ever arrives through an honest Mystery Box.
+- **Same rules for humans, bots and peers** — every ability simulates on the fixed physics step for you, for AI bots and for remote players, with **zero invincibility and zero immunity**.
+- **Full 3–8 player host-relayed sync** — boxes, rolls, traps, rockets, shockwaves and overdrive timers are all host-authoritative and mirrored to every peer, so a Seeker fired on one screen chases the same target on all of them.
+- **Comfort-aware presentation** — the roulette stops strobing under Reduced Motion and the ability dock prompt follows whichever controller or keyboard you touched last.
+
+### Zenless Zone Zero–Inspired Horizontal-Scroll Garage
+
+| ![New Horizontal-Scroll Garage](docs/assets/showcase/v088_garage_cart.jpg) | ![Specs, Tuning & Live Paint Shop](docs/assets/showcase/v088_garage_specs.jpg) |
+| :---: | :---: |
+| **`RIDES`** — the Shopping Cart on its glowing pit-bay turntable, framed by the horizontally-even slanted parallelogram portrait wall. | **`SPECS & TUNE`** — top masthead, three metric cards, segmented stat bars, `-` / `+` tuning steppers and the 8-colour **PAINT SHOP**. |
+
+- **Unobstructed 3D showroom turntable** — the car now sits on a lit pit-bay floor shader (`assets/materials/garage_floor.gdshader`) with nothing overlapping the model, so every body panel is readable while you browse.
+- **Horizontally-even slanted parallelogram portrait wall** — two clean rows of skewed cards with identical spacing and a shared baseline, filled with **8 custom illustrated portraits** from `assets/ui/art/vehicles/` instead of 3D thumbnails.
+- **Bold full-perimeter electric-lime highlight** — the selected portrait glows evenly around all four slanted edges instead of one lopsided accent edge.
+- **8 fast per-vehicle select animations** — each ride gets its own bespoke slide/pop beat, so flicking through the roster stays snappy instead of queuing one long transition.
+- **Revamped live `SPECS & TUNE` sheet** — masthead, metric cards, chassis profile, segmented stat bars and tuning steppers re-laid so the sheet reads top-to-bottom, and every grade badge stays synced to the tune you are actually editing.
+- **Live 8-colour `PRO RACER` Paint Shop** — crimson, cobalt, emerald, solar, gold, hot pink, violet and pearl repaint the open-wheel body instantly with glossy automotive clearcoat (and sync to every peer in multiplayer).
+
+<p align="center">
+  <img src="docs/assets/showcase/v088_garage_racer.jpg" alt="Racing Mode Garage showing the PRO RACER, quick-paint swatch capsule and synced S+ grade badges" width="88%" />
+</p>
+
+### 8-Vehicle Clean Comic-Ink Overhaul
+
+![All 8 Overhauled Vehicles](docs/assets/showcase/v088_vehicles_roster.jpg)
+
+- **Uniform scale-compensated comic-ink outlines** (`#14122a`) — every vehicle wears the same hand-inked silhouette weight regardless of its real-world size, so the `45 kg` Shopping Cart and the `3.20 t` Box Truck read as one art family.
+- **Glossy automotive clearcoat** — bodies carry a tuned roughness/clearcoat response that keeps paint saturated and highlights crisp under every circuit sky.
+- **Deep-indigo cockpit glass** — cabins, canopies and windscreens share one dark-indigo tint, with the `PRO RACER`'s open-wheel canopy built specifically for custom paint.
+- **Flush-embedded signature parts** — 1–3 iconic details per vehicle, mathematically seated into measured GLB surfaces: **zero floating boxes, zero bolted-on scrapyard clutter.**
+- **Hero Turbo Shopping Cart intact** — the chrome frame, wire basket, gold-rimmed slicks, carbon GT wing and coaxial twin thrusters survive the overhaul and now match the rest of the roster's ink line weight.
+
+### 5 Rebuilt Banked Ribbon-Track Circuits & Performance Upgrades
+
+- **One parametric ribbon engine** — all five circuits now share the 3D Catmull-Rom ribbon builder in `scripts/minigames/tiles/ribbon_track.gd`: true **outside-up banking up to 22°**, variable 15.6–22.4 m multiplayer-safe widths, watertight solid decks, chamfered curbs, secondary **split routes** and carved **chasm jumps**.
+- **Every circuit rebuilt** — **Stadium Circuit** (`2,107 m`), **Redwood Valley** (`2,332 m`), **Sunset Canyon** (`2,323 m`), **Shipyard Circuit** (`2,150 m`) and **Glacier Pass** (`2,381 m`). Full lap previews live in [5 High-Verticality Racing Circuits](#5-high-verticality-racing-circuits).
+- **Banked chase-camera roll** — the camera rolls smoothly through banked turns alongside terrain tilt and drift banking (Reduced Motion aware), while Ultra Boost keeps clean FOV headroom.
+- **~4× faster analytic-derivative water shader** with a WebGL2 fallback, so rivers, waterfalls and harbours stay cheap on browsers.
+- **Batched `MultiMeshInstance3D` bird flocks** — roughly **100+ fewer draw calls per map**, with the startled birds still taking flight.
+- **Rebuilt Mapmaker padlock** — a crisp vector lock on the Main Menu card and its teaser dialog.
+- **Solo Pause `RESTART`** — jump straight back into a solo race or sandbox run without a trip through the menus.
+- **Everything from 0.8.7 still holds** — direct-LAN play (6-7 ms measured ping), one authoritative leaderboard on every screen, cartoon vehicle feel and living worlds, the lean version-stamped browser build, the slanted UI across every screen, and lobby bots in real seats.
 
 > **Quality-of-life roadmap:** the prioritised backlog from this audit lives in [`docs/QOL_RECOMMENDATIONS.md`](docs/QOL_RECOMMENDATIONS.md).
+
 ---
 
 ## 5 High-Verticality Racing Circuits
 
 Every circuit is a watertight closed 3D loop built from modular geometry with bridges, elevation climbs, surface grip zones, and AI racing lines.
 
-| **Stadium Circuit** (`857 m` · `9.0 m` climb) | **Redwood Valley** (`890 m` · `9.0 m` climb) |
+| **Stadium Circuit** (`2,107 m` · `9.0 m` climb) | **Redwood Valley** (`2,332 m` · `34 m` climb) |
 | :---: | :---: |
 | ![Stadium Circuit](assets/ui/art/preview_stadium.png) | ![Redwood Valley](assets/ui/art/preview_meadow.png) |
-| Grandstand bowl, viaduct crossover, and fast S-bends. | Twin ridge climbs, timber bridges, and forest sweepers. |
+| Two-tier mega-stadium, Skywalk jump split, and a rolling stadium wave. | Ancient redwoods, broken-bridge gorge jump, and a waterfall pass-by. |
 
-| **Sunset Canyon** (`987 m` · `12.0 m` climb) | **Dockyard Quay** (`889 m` · `7.5 m` climb) | **Glacier Pass** (`1,050 m` · `13.5 m` climb) |
+| **Sunset Canyon** (`2,323 m` · `12.0 m` climb) | **Shipyard Circuit** (`2,150 m` · `7.5 m` climb) | **Glacier Pass** (`2,381 m` · `13.5 m` climb) |
 | :---: | :---: | :---: |
-| ![Sunset Canyon](assets/ui/art/preview_canyon.png) | ![Dockyard Quay](assets/ui/art/preview_dockyard.png) | ![Glacier Pass](assets/ui/art/preview_glacier.png) |
-| Terraced red-rock mesas, sandstone arches, and a palm oasis. | Raised container wharf, crane gantries, and slick wet lanes. | High alpine switchbacks, low-grip ice sectors, and a summit drop. |
+| ![Sunset Canyon](assets/ui/art/preview_canyon.png) | ![Shipyard Circuit](assets/ui/art/preview_dockyard.png) | ![Glacier Pass](assets/ui/art/preview_glacier.png) |
+| Banked red-rock mesas, sandstone arches, and a canyon chasm jump. | Raised container wharf, stacked-box shortcut, and slick wet lanes. | Alpine switchbacks, low-grip ice sectors, and a crevasse jump. |
 
 ---
 
@@ -85,7 +132,7 @@ Blue vs Red crate heist! Snatch golden supply crates (`0.45 s` quick-load) from 
 ### Sandbox — SlopMart Stunt Park
 | **`144 × 144 m` Open Stunt Park** | **What's Inside** |
 | :---: | :--- |
-| ![Sandbox Stunt Park](assets/ui/art/preview_sandbox.png) | Free-roam playground with a real grass-and-tarmac facility: painted **Handling Loop**, twin stunt kickers, a banked `16°` **Drift Bowl**, raised terrace and pit garages, **Speed-Up Aurora** boost strips, traffic cones, dirt slalom and smashable crate pyramids. Swap between any of the 7 vehicles on the fly. |
+| ![Sandbox Stunt Park](assets/ui/art/preview_sandbox.png) | Free-roam playground with a real grass-and-tarmac facility: painted **Handling Loop**, twin stunt kickers, a banked `16°` **Drift Bowl**, raised terrace and pit garages, **Speed-Up Aurora** boost strips, traffic cones, dirt slalom and smashable crate pyramids. Swap between any of the 8 vehicles on the fly. |
 
 ---
 
@@ -95,10 +142,10 @@ Grab the latest self-contained release from the [**Releases page**](https://gith
 
 | Platform | Package | How to Run |
 | :--- | :--- | :--- |
-| **Windows** (x64) | `CartSlopGP_v0.8.7_windows.zip` | Extract and run `CartSlopGP.exe` (single self-contained executable with embedded data pack). If SmartScreen warns on unsigned builds: **More info → Run anyway**. |
-| **macOS** (Universal) | `CartSlopGP_v0.8.7_macos.zip` | Extract and open `Cart Slop GP.app`. If Gatekeeper blocks the ad-hoc build, right-click **Open** or run `xattr -dr com.apple.quarantine "/path/to/Cart Slop GP.app"`. **LAN multiplayer:** on first launch macOS 14/15 asks to allow **Local Network** access — click **Allow** (if you missed it: **System Settings → Privacy & Security → Local Network**). Without that permission macOS silently blocks LAN discovery and LAN joins. |
-| **Linux** (x86_64) | `CartSlopGP_v0.8.7_linux.zip` | Extract and run `./CartSlopGP.x86_64` (`0755` executable bit preserved in zip; data pack embedded). |
-| **Web** (HTML5) | `CartSlopGP_v0.8.7_web.zip` | Serve over HTTP (e.g. `python3 -m http.server 8000`) and open in a modern browser. Solo modes only (browsers lack raw UDP sockets). |
+| **Windows** (x64) | `CartSlopGP_v0.8.8_windows.zip` | Extract and run `CartSlopGP.exe` (single self-contained executable with embedded data pack). If SmartScreen warns on unsigned builds: **More info → Run anyway**. |
+| **macOS** (Universal) | `CartSlopGP_v0.8.8_macos.zip` | Extract and open `Cart Slop GP.app`. If Gatekeeper blocks the ad-hoc build, right-click **Open** or run `xattr -dr com.apple.quarantine "/path/to/Cart Slop GP.app"`. **LAN multiplayer:** on first launch macOS 14/15 asks to allow **Local Network** access — click **Allow** (if you missed it: **System Settings → Privacy & Security → Local Network**). Without that permission macOS silently blocks LAN discovery and LAN joins. |
+| **Linux** (x86_64) | `CartSlopGP_v0.8.8_linux.zip` | Extract and run `./CartSlopGP.x86_64` (`0755` executable bit preserved in zip; data pack embedded). |
+| **Web** (HTML5) | `CartSlopGP_v0.8.8_web.zip` | Serve over HTTP (e.g. `python3 -m http.server 8000`) and open in a modern browser. Solo modes only (browsers lack raw UDP sockets). |
 
 ### Automatic Updates & Save Data
 Desktop builds check for new releases automatically (or via **SETTINGS → CHECK FOR UPDATES**), verify the download's **SHA-256** digest, swap the binary in place, and relaunch with one click. Local settings and lap records are stored in:
@@ -120,6 +167,7 @@ Keyboard (WASD, one-hand Arrow cluster, or Mouse) and Gamepad work seamlessly ac
 | **Hop + Drift** | `Space` or `,` (hold to charge `SPARK` → `BLAZE` → `ULTRA!`) | `A` / Cross |
 | **Boost** | `Shift`, `Left Mouse`, or `.` | `X` / Square |
 | **Action / Surge** *(Crate Load · Power-Slam · Juke)* | `E`, `F`, or `Right Mouse` | `B` / Circle |
+| **Use Item** *(Mystery Box)* | `E` / `F` / `Q` / `Right Mouse` | `LB` / `B` |
 | **Horn** | `H` | Right Bumper (`R1` / `RB`) |
 | **Reset Cart** | `R` or `/` | `Y` / Triangle |
 | **Scoreboard / Ping** *(hold)* | `Tab` | Select / View |
@@ -130,7 +178,7 @@ Keyboard (WASD, one-hand Arrow cluster, or Mouse) and Gamepad work seamlessly ac
 
 ## Vehicles
 
-All **7 road vehicles** (plus the 4 race-kit cars on circuits) keep their factory livery. Racing Garage builds spend **12 upgrade points** across speed, acceleration, handling and weight before races:
+All **8 vehicles** — seven road vehicles plus the race-kit **`PRO RACER`** — keep their factory livery, and the Garage shows every one with a custom illustrated portrait. Racing Garage builds spend **12 upgrade points** across speed, acceleration, handling and weight before races:
 
 | Vehicle | Mass | Base Top Speed | Driving Character |
 | :--- | :---: | :---: | :--- |
@@ -141,6 +189,7 @@ All **7 road vehicles** (plus the 4 race-kit cars on circuits) keep their factor
 | **Van** | `2.05 t` | `20 m/s` | Heavy momentum carrier with wide skid tracks |
 | **Box Truck** | `3.20 t` | `18 m/s` | Juggernaut mass — shrugs off bumps and sends lighter carts flying |
 | **Police Cruiser** | `1.55 t` | `25 m/s` | Fast pursuit V8 with strong mid-range pull |
+| **Pro Racer** | `750 kg` | `29 m/s` | Open-wheel F1 chassis with custom 8-color glossy Paint Shop and razor pit-lane grip |
 
 ---
 
@@ -183,13 +232,14 @@ scenes/
   track/       Holographic Speed-Up Aurora boost pad prefab
 scripts/
   minigames/   Spline/grid circuit builder, 5 track themes & 3 party modes
-  vehicles/    7-vehicle catalog, procedural 4-gear audio & toon visuals
+  vehicles/    8-vehicle catalog, procedural 4-gear audio & toon visuals
   effects/     Layered GPU ambient systems, FX quality tiers & budget probes
   feedback/    Per-car batched drift marks, skid audio & impact feedback
   ui/          Slop-Slash custom-drawn HUD gauges, parallelogram bars & cards
   net/         ENet LAN + UDP relay tunnel client, authoritative clock sync & standings
   systems/     Settings (atomic save), scene loader & SHA-256 verified self-updater
 assets/        CC0/open models, PBR surfaces, shaders, audio, fonts & 18 map renders
+  ui/art/      Garage key art, menu art & 8 custom vehicle portraits (ui/art/vehicles/)
 ```
 
 ---

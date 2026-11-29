@@ -472,6 +472,17 @@ static func build(parent: Node3D, rows: PackedStringArray,
 	if parent == null:
 		push_error("KenneyTiles: build() needs a parent Node3D.")
 		return null
+	# A flagship AAA map is a parametric ribbon, not an ASCII grid: its `grid()`
+	# stub is deliberately empty, so the ribbon has to be offered the build
+	# BEFORE the empty-grid guard can reject the lap. The diagnostic guard stays:
+	# a probe that wants the grid pipeline (a synthetic elevation profile) must
+	# never be silently rerouted onto the shipped ribbon.
+	var requested_theme: String = _theme_id(theme)
+	var is_diag: bool = theme is Dictionary and bool((theme as Dictionary).get("diagnostic", false))
+	if not is_diag:
+		var ribbon_spline: RefCounted = _try_build_ribbon(parent, requested_theme)
+		if ribbon_spline != null:
+			return ribbon_spline
 	if rows.is_empty():
 		push_error("KenneyTiles: the grid has no rows.")
 		return null
@@ -574,6 +585,41 @@ static func build(parent: Node3D, rows: PackedStringArray,
 		"" if float(heights.get("max_height", 0.0)) <= 0.001 \
 			else ", elevation to %.1f m" % float(heights.get("max_height", 0.0))])
 	return spline
+
+
+static func _try_build_ribbon(parent: Node3D, theme_id: String) -> RefCounted:
+	var path: String = ""
+	match theme_id:
+		"stadium":
+			path = "res://scripts/minigames/maps/stadium/stadium_course.gd"
+		"meadow":
+			path = "res://scripts/minigames/maps/meadow/redwood_course.gd"
+		"canyon":
+			path = "res://scripts/minigames/maps/canyon/canyon_course.gd"
+		"dockyard":
+			path = "res://scripts/minigames/maps/dockyard/dockyard_course.gd"
+		"glacier":
+			path = "res://scripts/minigames/maps/glacier/glacier_course.gd"
+		_:
+			return null
+	if not ResourceLoader.exists(path):
+		return null
+	var script: Script = load(path) as Script
+	if script == null or not script.has_method("build_ribbon"):
+		return null
+	var result: Variant = script.call("build_ribbon", parent)
+	if result is RefCounted:
+		var ribbon_spline: RefCounted = result as RefCounted
+		# A ribbon lap has no tiles; publish the same stats dictionary the grid
+		# pipeline publishes so probes and the race scene read one contract.
+		parent.set_meta("kenney_grid_stats", {
+			"theme": theme_id,
+			"tiles": 0,
+			"length": float(ribbon_spline.get("total_length")),
+			"ribbon": true,
+		})
+		return ribbon_spline
+	return null
 
 
 ## One deferred material/shape audit per scene root. The grid engine builds the

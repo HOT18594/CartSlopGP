@@ -1,18 +1,20 @@
 extends SceneTree
-## Headless self-test for the raised, split Dockyard Quay layout.
+## Headless self-test for the raised, split Dockyard Quay RibbonTrack layout.
 ##
 ## Run with:
 ##   Godot_v4.7.2-stable_win64_console.exe --headless --path godot_project \
 ##       --script res://scripts/minigames/maps/dockyard/dockyard_selftest.gd
 ##
-## It builds DockyardGrid through the real KenneyTiles engine with the authored
-## heights, calls the real theme, then checks the owner's invariants:
+## It builds the Dockyard through the real KenneyTiles engine (whose `dockyard`
+## theme routes to DockyardCourse.build_ribbon), calls the real theme, then
+## checks the 0.8.8 contract:
 ##
-##   * 38 drivable cells, about 567 m and 3.0 m of wharf elevation;
-##   * a crossing cell and a jump ramp on the lap;
+##   * a closed ~2,149.5 m banked ribbon lap whose cargo-ship deck reaches the
+##     +11.4 m summit the concept art locks in;
+##   * the carved bascule-drawbridge chasm, exposed through `is_in_gap()`/`gaps`;
 ##   * every barrier clears the road edge by TileKit.BARRIER_CLEARANCE;
 ##   * every solid collider stays at least 6.02 m from the centreline;
-##   * the dressing lands in the 900-1600 object / under-120-draw budget.
+##   * the dressing lands in the 700-2600 object / under-120-draw budget.
 ##
 ## The exit code is 0 on PASS and 1 on any failure, so a build can gate on it.
 
@@ -21,16 +23,21 @@ const KenneyTiles := preload("res://scripts/minigames/tiles/kenney_tiles.gd")
 const TileKit := preload("res://scripts/minigames/tile_kit.gd")
 const DockyardTheme := preload("res://scripts/minigames/maps/dockyard_theme.gd")
 
-const EXPECTED_TILES: int = 72
-const EXPECTED_LAP: float = 1529.1
-const EXPECTED_HEIGHT: float = 7.5
+## The 0.8.8 ribbon lap is authored at 2,149.5 m; the band leaves room for a
+## control-node retune without hiding a broken spline.
+const EXPECTED_LAP: float = 2149.5
+const LAP_TOLERANCE: float = 15.0
+## The MST cargo-ship deck tops out at +11.4 m: catching it needs the sampler to
+## see at least 10 m, which a flat or truncated lap cannot.
+const MIN_PEAK: float = 10.0
+const HEIGHT_SAMPLES: int = 120
 ## A solid prop must stay at least this far from the centreline.
 const SOLID_MARGIN: float = TileKit.ROAD_HALF + 0.5
 ## Colliders whose lowest point is above this are overhead (gantry beams).
 const DRIVE_UNDER: float = 3.2
 ## Object count is a runaway guard; draw-call ceiling enforces batching.
 const MIN_OBJECTS: int = 700
-const MAX_OBJECTS: int = 2400
+const MAX_OBJECTS: int = 2600
 const MAX_DRAWS: int = 120
 
 
@@ -41,37 +48,38 @@ func _initialize() -> void:
 	var spline: RefCounted = KenneyTiles.build(host, Grid.grid_rows(),
 		{"id": "dockyard", "heights": Grid.heights()})
 	if spline == null:
-		print("DOCKYARD SELFTEST: FAIL - the grid did not build")
+		print("DOCKYARD SELFTEST: FAIL - the track did not build")
 		quit(1)
 		return
-	var tiles: Array = spline.get("tiles") as Array
+	var tiles: int = 0
+	var raw_tiles: Variant = spline.get("tiles")
+	if raw_tiles is Array:
+		tiles = (raw_tiles as Array).size()
 	var length: float = float(spline.total_length)
-	var highest: float = 0.0
-	var has_crossing: bool = false
-	var has_ramp: bool = false
-	for tile: Dictionary in tiles:
-		highest = maxf(highest, float(tile.get("height", 0.0)))
-		var glyph: String = str(tile.get("tile", "X"))
-		if glyph == "C":
-			has_crossing = true
-		elif glyph == "J":
-			has_ramp = true
-	print("DOCKYARD SELFTEST GRID: %d tiles, %.1f m, highest %.2f m, C=%s J=%s" % [
-		tiles.size(), length, highest, str(has_crossing), str(has_ramp)])
-	if tiles.size() != EXPECTED_TILES:
-		print("DOCKYARD SELFTEST: FAIL - %d tiles (want %d)" % [
-			tiles.size(), EXPECTED_TILES])
+	var highest: float = -INF
+	var lowest: float = INF
+	for index in HEIGHT_SAMPLES:
+		var height: float = float(spline.height_at(
+			length * float(index) / float(HEIGHT_SAMPLES)))
+		highest = maxf(highest, height)
+		lowest = minf(lowest, height)
+	var has_gap_api: bool = spline.has_method("is_in_gap")
+	var raw_gaps: Variant = spline.get("gaps")
+	var gap_count: int = 0
+	if raw_gaps is Array:
+		gap_count = (raw_gaps as Array).size()
+	print("DOCKYARD SELFTEST TRACK: %d tiles, %.1f m, deck %.2f..%.2f m, gap api %s, %d chasm(s)" % [
+		tiles, length, lowest, highest, str(has_gap_api), gap_count])
+	if absf(length - EXPECTED_LAP) > LAP_TOLERANCE:
+		print("DOCKYARD SELFTEST: FAIL - lap %.1f m (want %.1f +/- %.0f)" % [
+			length, EXPECTED_LAP, LAP_TOLERANCE])
 		failures += 1
-	if absf(length - EXPECTED_LAP) > 6.0:
-		print("DOCKYARD SELFTEST: FAIL - lap %.1f m (want %.0f)" % [
-			length, EXPECTED_LAP])
+	if highest < MIN_PEAK:
+		print("DOCKYARD SELFTEST: FAIL - highest deck %.2f m (want >= %.1f)" % [
+			highest, MIN_PEAK])
 		failures += 1
-	if absf(highest - EXPECTED_HEIGHT) > 0.1:
-		print("DOCKYARD SELFTEST: FAIL - highest deck %.2f m (want %.1f)" % [
-			highest, EXPECTED_HEIGHT])
-		failures += 1
-	if not has_crossing or not has_ramp:
-		print("DOCKYARD SELFTEST: FAIL - the crossing or ramp cell is missing")
+	if not has_gap_api or gap_count == 0:
+		print("DOCKYARD SELFTEST: FAIL - the drawbridge chasm is missing")
 		failures += 1
 	DockyardTheme.build(host, spline)
 	var barriers: Dictionary = TileKit.barrier_clearance(host, spline)

@@ -97,6 +97,15 @@ func _build_track(track: RefCounted, theme_id: String) -> void:
 	var center: Vector3 = (bounds_min + bounds_max) * 0.5
 	var radius_est: float = maxf(Vector2(bounds_max.x - bounds_min.x, bounds_max.z - bounds_min.z).length() * 0.5, 120.0)
 
+	# Bespoke AAA ribbon worlds (`stadium`, `meadow`, `canyon`, `dockyard`, `glacier`)
+	# own 100% of their architecture, terrain, sky landmarks and animated set-pieces
+	# (zero generic blimps or low-poly cone scatters). Only keep the shared animation
+	# stepper and ambient GPU particle weather active for them.
+	if _theme == "stadium" or _theme == "meadow" or _theme == "canyon" \
+			or _theme == "dockyard" or _theme == "glacier":
+		_build_fx(Vector3(center.x, 0.0, center.z), radius_est * 0.85)
+		return
+
 	# Outer sculpted mountain / mesa / headland horizon ring surrounding the circuit
 	# so the track feels enveloped in a living 360-degree landscape.
 	# Note: Glacier Pass builds its own bespoke cliffside massifs & Matterhorn

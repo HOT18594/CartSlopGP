@@ -63,16 +63,45 @@ func _ready() -> void:
 	queue_redraw()
 
 
+static var _fresh_tex_cache: Dictionary = {}
+
+
+static func set_cached_texture(path: String, tex: Texture2D) -> void:
+	if path != "" and tex != null:
+		_fresh_tex_cache[path] = tex
+
+
+static func _load_fresh_texture(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if _fresh_tex_cache.has(path):
+		return _fresh_tex_cache[path] as Texture2D
+	if not OS.has_feature("standalone") and not OS.has_feature("template") \
+			and not OS.has_feature("web") and FileAccess.file_exists(path):
+		var abs_path: String = ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.new()
+			if img.load(abs_path) == OK and not img.is_empty():
+				var tex := ImageTexture.create_from_image(img)
+				_fresh_tex_cache[path] = tex
+				return tex
+	if ResourceLoader.exists(path):
+		var loaded: Texture2D = load(path) as Texture2D
+		if loaded != null:
+			_fresh_tex_cache[path] = loaded
+		return loaded
+	return null
+
+
 func _load_textures() -> void:
 	_textures.clear()
 	_names.clear()
 	for file_name: String in texture_names:
 		var path: String = ART_DIR + file_name
-		if ResourceLoader.exists(path):
-			var texture: Texture2D = load(path) as Texture2D
-			if texture != null:
-				_textures.append(texture)
-				_names.append(file_name)
+		var texture: Texture2D = _load_fresh_texture(path)
+		if texture != null:
+			_textures.append(texture)
+			_names.append(file_name)
 	_shuffle_bag.clear()
 
 
@@ -82,6 +111,10 @@ func set_slides(names: PackedStringArray) -> void:
 	if names == texture_names:
 		return
 	texture_names = names
+	force_reload()
+
+
+func force_reload() -> void:
 	_load_textures()
 	_current_index = 0
 	_next_index = -1
@@ -89,6 +122,39 @@ func set_slides(names: PackedStringArray) -> void:
 	_fading = false
 	_timer = 0.0
 	_slide_delay = roll_slide_delay()
+	queue_redraw()
+
+
+func reload_preserving_state() -> void:
+	## Refresh the plates from the current pool WITHOUT touching the autonomous
+	## schedule: the live slide (by name), the beat timer, any in-flight
+	## crossfade, the Ken Burns drift and the advance counter all survive, so a
+	## live-preview refresh can never snap or restart the slideshow.
+	var shown: String = current_slide_name()
+	var next_shown: String = ""
+	if _fading and _next_index >= 0 and _next_index < _names.size():
+		next_shown = _names[_next_index]
+	_load_textures()
+	if _names.is_empty():
+		_current_index = 0
+		_next_index = -1
+		_fading = false
+		_fade_progress = 0.0
+	else:
+		var matched: int = -1
+		if shown != "":
+			matched = _names.find(shown)
+		_current_index = matched if matched >= 0 \
+			else clampi(_current_index, 0, _names.size() - 1)
+		if _fading:
+			# Keep the in-flight crossfade aimed at the same plate it was
+			# fading toward; if that plate vanished, finish on the live one.
+			var next_matched: int = -1
+			if next_shown != "":
+				next_matched = _names.find(next_shown)
+			_next_index = next_matched if next_matched >= 0 else _current_index
+		elif _next_index < 0 or _next_index >= _textures.size():
+			_next_index = -1
 	queue_redraw()
 
 

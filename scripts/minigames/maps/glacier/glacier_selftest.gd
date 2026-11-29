@@ -1,10 +1,11 @@
 extends SceneTree
 ## Headless self-test for the Glacier Pass theme (development harness).
 ##
-## It builds the circuit twice and prints the numbers a map agent has to report:
+## It builds the circuit and prints the numbers a map agent has to report:
 ##
-##   * `GlacierCourse` through KenneyTiles, so the authored grid, the per-cell
-##     heights and the lap length are proven to parse and to close;
+##   * `GlacierCourse` through KenneyTiles, which offers the theme to
+##     RibbonTrack before the empty-grid guard, so the banked 2,380.8 m ribbon
+##     lap, its carved crevasse chasm and its +56 m climb are proven to build;
 ##   * the whole theme on that spline, so barriers, snowbanks, fences, pines,
 ##     rocks, ridges and pylons are placed, counted and audited.
 ##
@@ -30,6 +31,11 @@ const PROBE_ENV: String = "CART_GLACIER_PROBE"
 const REGISTRY_ENV: String = "CART_GLACIER_REGISTRY"
 const RACE_ENV: String = "CART_GLACIER_RACE"
 const RACE_SCENE: String = "res://scenes/minigames/grass_race.tscn"
+## The 0.8.8 ribbon lap is authored at 2,380.8 m and climbs to +56 m.
+const EXPECTED_LAP: float = 2380.8
+const LAP_TOLERANCE: float = 20.0
+const MIN_PEAK: float = 40.0
+const HEIGHT_SAMPLES: int = 120
 const RACING_MODELS: Array[String] = [
 	"rail", "railDouble", "fenceStraight", "fenceCurved", "lightPostModern",
 	"lightPostLarge", "pylon", "grandStand", "grandStandCovered", "pitsGarage",
@@ -168,22 +174,35 @@ func _run() -> int:
 	get_root().add_child(host)
 	var theme: Dictionary = {"id": "glacier"}
 	theme.merge(GlacierCourse.preset_fields(), true)
+	# `GlacierCourse.grid()` is an empty legacy stub on purpose: KenneyTiles
+	# offers the theme to RibbonTrack before the empty-grid guard, so this builds
+	# the 2,380.8 m banked ribbon.
 	var spline: RefCounted = KenneyTiles.build(host, GlacierCourse.grid(),
 		theme)
 	if spline == null:
-		print("GLACIER SELF TEST: FAIL (the course grid did not build)")
+		print("GLACIER SELF TEST: FAIL (the course did not build)")
 		host.queue_free()
 		return 1
 	var total: float = float(spline.total_length)
-	var highest: float = 0.0
+	var highest: float = -INF
 	var lowest: float = INF
-	for index in 120:
-		var height: float = float(spline.height_at(total * float(index) / 120.0))
+	for index in HEIGHT_SAMPLES:
+		var height: float = float(spline.height_at(
+			total * float(index) / float(HEIGHT_SAMPLES)))
 		highest = maxf(highest, height)
 		lowest = minf(lowest, height)
-	print("GLACIER SELF TEST: %d tiles, %.1f m lap, road %.2f..%.2f m" % [
-		int((spline.get("tiles") as Array).size()), total, lowest, highest])
-	print("GLACIER SELF TEST: route %s" % KenneyTiles.grid_summary(spline))
+	var tiles: int = 0
+	var raw_tiles: Variant = spline.get("tiles")
+	if raw_tiles is Array:
+		tiles = (raw_tiles as Array).size()
+	var is_ribbon: bool = bool(spline.get_meta("is_ribbon", false))
+	print("GLACIER SELF TEST: %d tiles, %.1f m lap, road %.2f..%.2f m%s" % [
+		tiles, total, lowest, highest,
+		" (ribbon spline)" if is_ribbon else ""])
+	var route: String = KenneyTiles.grid_summary(spline)
+	var samples: int = (spline.get("points") as PackedVector3Array).size()
+	print("GLACIER SELF TEST: route %s" % (route if route != "" \
+		else "ribbon spline, %d samples" % samples))
 	GlacierTheme.build(host, spline)
 	var stats: Dictionary = host.get_meta("glacier_stats", {}) as Dictionary
 	print("GLACIER SELF TEST: %d objects, %d draw nodes, %d barriers" % [
@@ -192,7 +211,14 @@ func _run() -> int:
 	var report: Dictionary = TileKit.barrier_clearance(host, spline)
 	var ok: bool = bool(report["clears"]) \
 		and float(report["closest"]) >= TileKit.BARRIER_CLEARANCE - 0.02 \
-		and highest > 4.0
+		and highest >= MIN_PEAK \
+		and absf(total - EXPECTED_LAP) <= LAP_TOLERANCE
+	if highest < MIN_PEAK:
+		print("GLACIER SELF TEST: FAIL - peak elevation %.2f m (want >= %.1f)" % [
+			highest, MIN_PEAK])
+	if absf(total - EXPECTED_LAP) > LAP_TOLERANCE:
+		print("GLACIER SELF TEST: FAIL - lap %.1f m (want %.1f +/- %.0f)" % [
+			total, EXPECTED_LAP, LAP_TOLERANCE])
 	print("GLACIER SELF TEST: barriers closest %.2f m (limit %.2f m) -> %s" % [
 		float(report["closest"]), float(report["limit"]),
 		"OK" if ok else "FAIL"])

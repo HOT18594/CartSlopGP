@@ -1,141 +1,129 @@
 extends RefCounted
-## Dockyard Quay: technical cartoon quay circuit through a container yard.
+## SHIPYARD / DOCKYARD QUAY (`dockyard`): AAA stylized coastal container port circuit.
 ##
-## The map is one of the Kenney grid circuits in track_defs.gd. KenneyTiles
-## builds the road, its colliders and the 16 m grid spline; grass_race then calls
-## this file with that spline, and the theme dresses the quay around it:
+## Entry point called by grass_race / preview_render / preview_verify:
+##   static func build(race: Node3D, spline) -> void
 ##
-##   ground      flat concrete apron, expansion-joint grid, painted quay lines,
-##               painted puddle field for the wet sector
-##   yard        container blocks with service gaps, a sunken container lane,
-##               pit garages/offices, a raised wharf deck, quay cranes, catch
-##               fence, bollards, mooring clutter
-##   circuit     full-lap barrier ring on both edges, hairpin stands, tyres,
-##               light gantries, billboards, banner towers, flags, floodlights
-##   green       palms and mixed treeline on the rings beyond the fence
-##
-## Every prop is placed through scripts/minigames/tile_kit.gd (or the thin
-## DockyardParts adapter over its measured batching), so placements keep the
-## engine's quarter-tile / half-metre grid snap and every solid piece has a
-## WORLD collider. Only Kenney racing/nature kit art is used; no texture is
-## referenced here at all, so the pass stays flat and cartoon.
-##
-## The build is idempotent. At the end it asserts the owner's invariant - every
-## barrier piece clears the racing surface - and prints the measured counts.
-##
-## The authored route and per-cell wharf heights live in dockyard_grid.gd. The
-## registry preset in track_defs.gd must carry the same grid and heights (merge
-## DockyardGrid.preset_fields()); the theme warns when it has drifted.
+## Architecture:
+##   * `dockyard_course.gd` builds the banked variable-width 3D RibbonTrack
+##     (2,149.5 m lap, +2.2..+11.4 m elevation, Mega Cargo Ship "SS SLOPFREIGHT"
+##     steel deck, Elevated Container-Catwalk split route & 14.5 m Bascule
+##     Drawbridge shipping-canal chasm jump).
+##   * `dockyard_world.gd` builds the realistic turquoise ocean harbor bay,
+##     grounded concrete piers & timber wharves, Mega Cargo Ship hull/bridge &
+##     container canyon, 4 STS Gantry Cranes, Bascule Drawbridge towers,
+##     Harbor Warehouses, Wooden Drydock, "SHIPYARD CIRCUIT" Start Arch,
+##     Striped Coastal Lighthouse, 360° coastal hills, distant suspension
+##     bridge silhouette & sunlit cumulus clouds.
+##   * `dockyard_life.gd` runs the weight-balanced Bascule Drawbridge jump
+##     physics (60 Hz), animated moving gantry crane trolleys with swinging
+##     containers, 4 cruising tugboats/barges, spinning ship radar + steam
+##     plumes, sweeping lighthouse beacon beam, fluttering nautical signal
+##     flags & startling coastal seagull flocks.
 
-const TileKit := preload("res://scripts/minigames/tile_kit.gd")
-const TrackDefs := preload("res://scripts/minigames/track_defs.gd")
-const DockyardGrid := preload("res://scripts/minigames/maps/dockyard/dockyard_grid.gd")
-const DockyardPlan := preload("res://scripts/minigames/maps/dockyard/dockyard_plan.gd")
-const DockyardGround := preload("res://scripts/minigames/maps/dockyard/dockyard_ground.gd")
-const DockyardYard := preload("res://scripts/minigames/maps/dockyard/dockyard_yard.gd")
-const DockyardCircuit := preload("res://scripts/minigames/maps/dockyard/dockyard_circuit.gd")
-const DockyardGreen := preload("res://scripts/minigames/maps/dockyard/dockyard_green.gd")
+const DockyardWorld := preload("res://scripts/minigames/maps/dockyard/dockyard_world.gd")
+const DockyardLife := preload("res://scripts/minigames/maps/dockyard/dockyard_life.gd")
 const AmbientWorld := preload("res://scripts/minigames/scenery/ambient_world.gd")
 
+const THEME_ID: String = "dockyard"
 const HOLDER_NAME: String = "DockyardTheme"
+const META_STATS: String = "dockyard_stats"
+const META_DRAWS: String = "dockyard_draws"
 
 
-## Entry point the race controller calls. Idempotent: a second call on the same
-## race finds the holder and does nothing, so a reload can never double the map.
 static func build(race: Node3D, spline) -> void:
 	if race == null or spline == null:
 		return
 	if race.has_node(HOLDER_NAME):
 		return
+	var track: RefCounted = spline as RefCounted
+	if track == null:
+		return
+
 	var meadow_ground: Node3D = race.get_node_or_null("MeadowGround") as Node3D
 	if meadow_ground != null:
 		meadow_ground.visible = false
-	_apply_harbour_atmosphere(race)
-	TileKit.dress_track(race, spline, {
-		"id": "dockyard",
-		"hoarding_density": 0.0,
-		"kerb_a": Color("e9edf0"),
-		"kerb_b": Color("e8b93a"),
-	})
-	var grid_stats: Dictionary = race.get_meta("kenney_grid_stats", {})
-	var plan: RefCounted = DockyardPlan.new(spline,
-		int(grid_stats.get("cols", 0)), int(grid_stats.get("rows", 0)))
-	if plan == null:
-		return
-	var preset: Dictionary = TrackDefs.get_preset("dockyard")
-	var drift: String = DockyardGrid.mismatch(TrackDefs.grid_of(preset))
-	if drift != "":
-		push_warning("DockyardTheme: the registry grid is not the authored quay layout (%s); merge DockyardGrid.preset_fields() into track_defs.gd." % drift)
-	elif not preset.has("heights"):
-		push_warning("DockyardTheme: the registry grid has no wharf heights; merge DockyardGrid.preset_fields() into track_defs.gd.")
+
+	_apply_harbor_atmosphere(race)
+
 	var holder := Node3D.new()
 	holder.name = HOLDER_NAME
 	race.add_child(holder)
-	AmbientWorld.build_track(holder, spline, "dockyard")
-	var totals: Dictionary = {
-		"objects": 0, "draws": 0, "barriers": 0, "containers": 0,
-		"signs": 0, "stands": 0, "gantries": 0, "flags": 0, "lights": 0,
-		"tyres": 0, "trees": 0, "pit_bays": 0, "fence": 0, "paint": 0,
-		"puddles": 0, "cranes": 0, "bollards": 0, "mooring": 0, "wharf": 0,
+
+	var world_ctx: Dictionary = DockyardWorld.build(holder, track)
+	var life_stats: Dictionary = DockyardLife.build(holder, race, track, world_ctx)
+	AmbientWorld.build_track(holder, track, THEME_ID)
+
+	var world_stats: Dictionary = world_ctx.get("stats", {}) as Dictionary
+	var total_draws: int = int(world_stats.get("draws", 0)) + int(life_stats.get("draws", 0))
+	var stats: Dictionary = {
+		"objects": int(world_stats.get("objects", 0)) + int(life_stats.get("objects", 0)),
+		"draws": total_draws,
+		"containers": int(world_stats.get("containers", 0)),
+		"cranes": int(world_stats.get("cranes", 4)),
+		"bollards": int(world_stats.get("bollards", 0)),
+		"barriers": int(world_stats.get("barriers", 0)),
+		"props": int(world_stats.get("props", 0)) + int(life_stats.get("props", 0)),
+		"lap": float(world_stats.get("lap", float(track.total_length))),
+		"elevation": float(world_stats.get("elevation", 11.4)),
 	}
-	_merge(totals, DockyardGround.build(holder, spline, plan))
-	DockyardCircuit.reserve_stand_ring(spline, plan)
-	_merge(totals, DockyardYard.build(holder, spline, plan))
-	_merge(totals, DockyardCircuit.build(holder, spline, plan))
-	_merge(totals, DockyardGreen.build(holder, spline, plan))
-	# The barrier ring is the owner-facing invariant. Assert it against every
-	# collider the theme just emitted, not just against the path that built it.
-	TileKit.assert_barrier_clearance(holder, spline, "dockyard quay")
-	var measured_draws: int = _geometry_count(holder)
-	var layout: String = "GRID" if plan.is_grid() else "SPLINE"
-	print("DOCKYARD QUAY %s: %d objects, %d draws (%d batched), %.0f m lap, %d barriers, %d containers, %d cranes, %d bollards, %d/%d paint/puddles, %d signs, %d trees" % [
-		layout, int(totals["objects"]), measured_draws,
-		int(totals["draws"]), float(spline.total_length),
-		int(totals["barriers"]), int(totals["containers"]),
-		int(totals["cranes"]), int(totals["bollards"]),
-		int(totals["paint"]), int(totals["puddles"]),
-		int(totals["signs"]), int(totals["trees"])])
-	race.set_meta("dockyard_stats", totals)
-	race.set_meta("dockyard_draws", measured_draws)
+	race.set_meta(META_STATS, stats)
+	race.set_meta(META_DRAWS, total_draws)
+	print("SHIPYARD QUAY AAA: %d objects, %d draw nodes, %.1f m lap, %d containers, %d gantry cranes, %d bollards, %d barriers" % [
+		int(stats["objects"]), total_draws, float(stats["lap"]),
+		int(stats["containers"]), int(stats["cranes"]),
+		int(stats["bollards"]), int(stats["barriers"])])
 
 
-## Bright seaside grade: vivid azure sky, crisp sea-blue haze and a warm
-## harbour sun so the container port pops instead of sitting under default grey.
-static func _apply_harbour_atmosphere(race: Node3D) -> void:
+## Balanced sunny seaside harbor atmosphere: crisp azure sky, natural sky-blue
+## fill (zero pitch-black shadows and zero blown-out white!), warm coastal sun,
+## and light sea-air clarity so concrete reads as warm grey-tan and containers pop!
+static func _apply_harbor_atmosphere(race: Node3D) -> void:
 	var world_env := race.get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if world_env == null or world_env.environment == null:
-		return
-	var env: Environment = world_env.environment.duplicate() as Environment
-	env.fog_enabled = true
-	env.fog_light_color = Color("aed6e8")
-	env.fog_density = 0.0011
-	env.fog_sky_affect = 0.18
-	if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
-		var sky: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial
-		sky.sky_top_color = Color("2a86d8")
-		sky.sky_horizon_color = Color("c2e8f8")
-		sky.ground_horizon_color = Color("7fb8d0")
-		sky.ground_bottom_color = Color("2e5a74")
-	world_env.environment = env
+	if world_env != null and world_env.environment != null:
+		var env: Environment = world_env.environment.duplicate() as Environment
+		env.background_mode = Environment.BG_SKY
+		if env.sky == null:
+			env.sky = Sky.new()
+		else:
+			env.sky = env.sky.duplicate() as Sky
+		var sky_mat := ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color("2484db")
+		sky_mat.sky_horizon_color = Color("bee8fc")
+		sky_mat.sky_curve = 0.20
+		sky_mat.ground_bottom_color = Color("2c7ea6")
+		sky_mat.ground_horizon_color = Color("8ed2ec")
+		sky_mat.ground_curve = 0.16
+		sky_mat.sun_angle_max = 32.0
+		sky_mat.sun_curve = 0.10
+		env.sky.sky_material = sky_mat
+		# Balanced coastal fill so shadows are soft sky-blue without washing out surfaces
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("b6d8f2")
+		env.ambient_light_energy = 0.50
+		env.ambient_light_sky_contribution = 0.25
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 0.94
+		env.adjustment_enabled = true
+		env.adjustment_brightness = 1.00
+		env.adjustment_contrast = 1.06
+		env.adjustment_saturation = 1.14
+		env.fog_enabled = true
+		env.fog_light_color = Color("b8e2f5")
+		env.fog_light_energy = 0.94
+		env.fog_density = 0.00042
+		env.fog_sun_scatter = 0.16
+		env.fog_sky_affect = 0.10
+		world_env.environment = env
+
 	var sun := race.get_node_or_null("Sun") as DirectionalLight3D
+	if sun == null:
+		for child: Node in race.get_children():
+			if child is DirectionalLight3D:
+				sun = child as DirectionalLight3D
+				break
 	if sun != null:
-		sun.light_color = Color("fff0d0")
-		sun.light_energy = 1.22
-
-
-static func _merge(totals: Dictionary, stats: Dictionary) -> void:
-	for key: Variant in stats:
-		var value: Variant = stats[key]
-		if not (value is int) and not (value is float):
-			continue
-		totals[key] = int(totals.get(key, 0)) + int(value)
-
-
-## One GeometryInstance3D is one draw unit in this kit. Counting the real nodes
-## catches both MultiMesh batches and the one-off Kenney models, so the budget
-## report is measured and not an estimate.
-static func _geometry_count(node: Node) -> int:
-	var count: int = 1 if node is GeometryInstance3D else 0
-	for child: Node in node.get_children():
-		count += _geometry_count(child)
-	return count
+		sun.light_color = Color("fff2d6")
+		sun.light_energy = 1.12
+		sun.shadow_opacity = 0.62
+		sun.rotation_degrees = Vector3(-52.0, -36.0, 0.0)

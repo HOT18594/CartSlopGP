@@ -101,6 +101,19 @@ func set_slide_pool(names: PackedStringArray) -> void:
 		_art.call("set_slides", _slide_pool)
 
 
+func force_reload() -> void:
+	if _art != null and is_instance_valid(_art) and _art.has_method("force_reload"):
+		_art.call("force_reload")
+
+
+func reload_preserving_state() -> void:
+	## Live-preview refresh path: swap in the newly captured plates without
+	## restarting the autonomous slideshow (index, beat timer and crossfade stay).
+	if _art != null and is_instance_valid(_art) \
+			and _art.has_method("reload_preserving_state"):
+		_art.call("reload_preserving_state")
+
+
 func slide_pool() -> PackedStringArray:
 	## Test/audit contract: the art pool this backdrop is cycling.
 	return _slide_pool

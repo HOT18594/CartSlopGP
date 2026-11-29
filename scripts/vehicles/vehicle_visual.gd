@@ -3,43 +3,123 @@ extends RefCounted
 ## Scale is chosen so the longest horizontal side matches the catalog length,
 ## which keeps every model inside the same kart-sized collision box.
 ##
-## In 0.8.5 the signature Shopping Cart is built as a bespoke high-detail
-## Hero Turbo Racing Shopping Cart (chrome tubular chassis, wire lattice basket,
-## red corner guards & push handle, oversized racing slicks with gold rims,
-## twin cyan/gold rear nitro thrusters, carbon GT wing, front aero splitter,
-## LED headlights, and swaying racing pennant), and every other vehicle gets
-## glossy clearcoat paint polish plus mode-matched bolt-on lighting & aero kits.
+## Every vehicle shares one stylized comic-arcade material pipeline: a
+## scale-compensated inverted-hull ink outline (thin navy `#14122a`), vibrant
+## glossy clearcoat on painted bodies, and deep indigo-tinted comic glass on
+## window surfaces. The signature Shopping Cart stays a bespoke Hero Turbo
+## Racing Cart (chrome tubular chassis, wire lattice basket, gold-rimmed slicks,
+## twin cyan/gold thrusters, carbon splitter, GT wing and pennant), and the
+## seven GLB chassis each receive ONE to THREE sleek signature pieces in
+## forward=-Z space (chin splitters, a ducktail, a roof spoiler, exhaust tips,
+## cab stacks, roof strobe pods, F1 rain lights) plus a live rig that idles the
+## police strobe, pulses thrusters and flares every emissive hook when the
+## garage plays its select animation.
+##
+## The models already paint their own headlights, taillights, taxi roof sign,
+## sports spoiler, police lightbar and push-bumper, so this file never pastes a
+## second copy of that hardware on top. Every bolt-on is anchored to a measured
+## GLB surface (bumper face, trunk deck, roof crown, cab rear wall, tail) and is
+## embedded 2-4 cm INTO it: no floating boxes, no scrapyard clutter. Primitives
+## are shared through two static mesh caches so a full eight-kart grid stops
+## allocating ~200 identical BoxMesh/CylinderMesh vertex buffers, and
+## `repaint()` lets the garage re-tint the PRO RACER without rebuilding the
+## model or dropping its ink outline.
 
 const OUTLINE_SHADER := preload("res://assets/materials/toon_outline.gdshader")
+const OUTLINE_COLOR := Color("14122a")
+const OUTLINE_WORLD_THICKNESS := 0.010
+## Shared per-thickness ShaderMaterials so a whole vehicle reuses one outline
+## material instead of allocating a fresh one per surface.
+static var _outline_cache: Dictionary = {}
+## Shared primitive meshes: BoxMesh keyed by size, CylinderMesh keyed by
+## Vector4(top_r, bot_r, height, radial_segments).
+static var _box_cache: Dictionary = {}
+static var _cyl_cache: Dictionary = {}
 
 
 class _VehicleLiveRig extends Node3D:
-	## Lightweight visual animation driver (police lightbar strobe, thruster
-	## core pulse, flag sway). Stays completely dormant in headless test runs.
+	## Lightweight visual animation driver: police lightbar strobe, thruster core
+	## pulse, flag sway, select-burst ignition flash and idling spinner parts.
+	## Stays completely dormant in headless test runs, and parks its own
+	## `_process` on karts that have nothing to animate (no flag, no strobe, no
+	## thruster, no spinner) so a full grid does not pay for an empty callback.
 	var flag_pivot: Node3D
 	var thruster_mats: Array[StandardMaterial3D] = []
+	var headlight_mats: Array[StandardMaterial3D] = []
+	var taillight_mats: Array[StandardMaterial3D] = []
+	var accent_mats: Array[StandardMaterial3D] = []
+	var spinning_parts: Array[Node3D] = []
 	var police_red_mat: StandardMaterial3D
 	var police_blue_mat: StandardMaterial3D
+	var _select_burst: float = 0.0
 	var _t: float = 0.0
 
 	func _ready() -> void:
+		## The kit is fully populated before the holder enters the tree, so the
+		## idle-work test here sees the final part list.
 		if DisplayServer.get_name() == "headless":
 			set_process(false)
+			return
+		_sync_process()
+
+	func _has_idle_work() -> bool:
+		return is_instance_valid(flag_pivot) or police_red_mat != null \
+			or not thruster_mats.is_empty() or not spinning_parts.is_empty()
+
+	func _sync_process() -> void:
+		## Sleeping rigs cost nothing; trigger_select_fx() wakes them back up.
+		set_process(_has_idle_work() or _select_burst > 0.0)
+
+	func trigger_select_fx() -> void:
+		## Ignition flash fired by the garage when this vehicle is selected.
+		_select_burst = 1.0
+		set_process(true)
+
+	func track_light(array: Array[StandardMaterial3D], mat: StandardMaterial3D) -> void:
+		## Register an emissive material and remember its resting energy so the
+		## select burst can flare it without compounding frame over frame.
+		if mat == null or array.has(mat):
+			return
+		mat.set_meta("base_energy", mat.emission_energy_multiplier)
+		array.append(mat)
 
 	func _process(delta: float) -> void:
 		_t += delta
-		if flag_pivot != null:
+		_select_burst = maxf(_select_burst - delta * 2.1, 0.0)
+		var burst: float = _select_burst
+		if is_instance_valid(flag_pivot):
 			flag_pivot.rotation.y = sin(_t * 7.2) * 0.24
 			flag_pivot.rotation.z = -0.10 + cos(_t * 5.1) * 0.08
 		if not thruster_mats.is_empty():
-			var pulse: float = 2.1 + 0.65 * sin(_t * 14.0)
+			# Additive pulse on top of the authored core energy (track_light
+			# stashes it) so a 2.6-energy plume never dims to a fixed 2.1.
+			var pulse: float = 0.65 * sin(_t * 14.0) + burst * 3.0
 			for m: StandardMaterial3D in thruster_mats:
 				if m != null:
-					m.emission_energy_multiplier = pulse
+					m.emission_energy_multiplier = float(m.get_meta("base_energy", 2.1)) + pulse
+		_flare(headlight_mats, 2.5)
+		_flare(taillight_mats, 2.2)
+		_flare(accent_mats, 2.4)
+		var strobe_hz: float = 14.0 if burst > 0.0 else 5.2
 		if police_red_mat != null and police_blue_mat != null:
-			var phase: bool = fmod(_t * 5.2, 1.0) < 0.5
+			var phase: bool = fmod(_t * strobe_hz, 1.0) < 0.5
 			police_red_mat.emission_energy_multiplier = 4.2 if phase else 0.25
 			police_blue_mat.emission_energy_multiplier = 0.25 if phase else 4.2
+		if not spinning_parts.is_empty():
+			var spin_mult: float = 1.0 + burst * 2.5
+			for part: Node3D in spinning_parts:
+				if part != null and is_instance_valid(part):
+					var axis: Vector3 = part.get_meta("spin_axis", Vector3.UP) as Vector3
+					var speed: float = float(part.get_meta("spin_speed", 2.0))
+					part.rotate(axis, speed * spin_mult * delta)
+		if not _has_idle_work() and _select_burst <= 0.0:
+			set_process(false)
+
+	func _flare(mats: Array[StandardMaterial3D], boost: float) -> void:
+		for m: StandardMaterial3D in mats:
+			if m != null:
+				var base: float = float(m.get_meta("base_energy", 0.0))
+				m.emission_energy_multiplier = base + _select_burst * boost
 
 
 static func build(entry: Dictionary) -> Node3D:
@@ -86,6 +166,7 @@ static func build(entry: Dictionary) -> Node3D:
 	holder.rotation.y = deg_to_rad(yaw_deg)
 	_force_visible_materials(instance, true)
 	_apply_custom_paint(instance, entry)
+	_add_outline(instance, scale_factor)
 
 	var scaled_size: Vector3 = bounds.size * scale_factor
 	_add_vehicle_upgrades(holder, id, scaled_size, yaw_deg)
@@ -107,7 +188,7 @@ static func _mat(color: Color, roughness: float = 0.42, metallic: float = 0.0,
 	if clearcoat > 0.01:
 		m.clearcoat_enabled = true
 		m.clearcoat = clearcoat
-		m.clearcoat_roughness = 0.16
+		m.clearcoat_roughness = 0.14
 	if emission_energy > 0.01:
 		m.emission_enabled = true
 		m.emission = emission
@@ -115,15 +196,50 @@ static func _mat(color: Color, roughness: float = 0.42, metallic: float = 0.0,
 	return m
 
 
+static func _box_mesh(size: Vector3) -> BoxMesh:
+	## One BoxMesh per distinct size, shared by every kart. 0.5 mm quantisation
+	## keeps the cache small without any visible change to the silhouette.
+	var key := Vector3(snappedf(size.x, 0.0005), snappedf(size.y, 0.0005),
+		snappedf(size.z, 0.0005))
+	var cached: Variant = _box_cache.get(key)
+	if cached != null:
+		return cached as BoxMesh
+	var bm := BoxMesh.new()
+	bm.size = key
+	_box_cache[key] = bm
+	return bm
+
+
+static func _cyl_mesh(top_r: float, bot_r: float, height: float,
+		segs: int) -> CylinderMesh:
+	## Same sharing strategy for cylinders: exhausts, collars, housings and
+	## wheels all collapse onto a handful of buffers across the whole grid.
+	var key := Vector4(snappedf(top_r, 0.0005), snappedf(bot_r, 0.0005),
+		snappedf(height, 0.001), float(segs))
+	var cached: Variant = _cyl_cache.get(key)
+	if cached != null:
+		return cached as CylinderMesh
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = height
+	cm.radial_segments = segs
+	cm.rings = 1
+	_cyl_cache[key] = cm
+	return cm
+
+
 static func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material,
 		rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
+	mi.mesh = _box_mesh(size)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
+	if minf(size.x, minf(size.y, size.z)) < 0.026:
+		# Flat decals, checkers, pennants and thin trim are thinner than the
+		# 10 mm ink hull, so they opt out instead of turning into ink blobs.
+		mi.set_meta("outline_skip", true)
 	parent.add_child(mi)
 	return mi
 
@@ -132,17 +248,36 @@ static func _add_cyl(parent: Node3D, top_r: float, bot_r: float, height: float,
 		pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO,
 		segs: int = 16) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = top_r
-	cm.bottom_radius = bot_r
-	cm.height = height
-	cm.radial_segments = segs
-	cm.rings = 1
-	mi.mesh = cm
+	mi.mesh = _cyl_mesh(top_r, bot_r, height, segs)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
 	parent.add_child(mi)
+	return mi
+
+
+static func _add_ring(parent: Node3D, inner_r: float, outer_r: float,
+		pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO,
+		ring_segments: int = 12) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = inner_r
+	tm.outer_radius = outer_r
+	tm.rings = 18
+	tm.ring_segments = ring_segments
+	mi.mesh = tm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	return mi
+
+
+static func _add_led(parent: Node3D, size: Vector3, pos: Vector3, mat: Material,
+		rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	## Tiny emissive light, kept out of the shadow pass.
+	var mi := _add_box(parent, size, pos, mat, rot_deg)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 
@@ -153,13 +288,7 @@ static func _add_strut(parent: Node3D, a: Vector3, b: Vector3, radius: float,
 	if length < 0.002:
 		return null
 	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = radius
-	cm.bottom_radius = radius
-	cm.height = length
-	cm.radial_segments = segs
-	cm.rings = 1
-	mi.mesh = cm
+	mi.mesh = _cyl_mesh(radius, radius, length, segs)
 	mi.material_override = mat
 	mi.position = (a + b) * 0.5
 	var up: Vector3 = diff.normalized()
@@ -167,6 +296,9 @@ static func _add_strut(parent: Node3D, a: Vector3, b: Vector3, radius: float,
 	var x_axis: Vector3 = ref.cross(up).normalized()
 	var z_axis: Vector3 = x_axis.cross(up).normalized()
 	mi.basis = Basis(x_axis, up, z_axis)
+	if radius < 0.015:
+		# Wire-lattice / antenna struts stay crisp: skip the ink outline.
+		mi.set_meta("outline_skip", true)
 	parent.add_child(mi)
 	return mi
 
@@ -182,6 +314,7 @@ static func _build_hero_shopping_cart(holder: Node3D, entry: Dictionary) -> void
 	var rig := _VehicleLiveRig.new()
 	rig.name = "LiveRig"
 	root.add_child(rig)
+	holder.set_meta("live_rig", rig)
 
 	# Palette matching our new app icon & paddock key art.
 	var mat_chrome := _mat(Color("eef3fb"), 0.16, 0.88, 0.40)
@@ -195,7 +328,11 @@ static func _build_hero_shopping_cart(holder: Node3D, entry: Dictionary) -> void
 	var mat_headlight := _mat(Color("fff9df"), 0.12, 0.0, 0.0, Color("fff2b8"), 3.2)
 	var mat_taillight := _mat(Color("ff2a3c"), 0.18, 0.0, 0.0, Color("ff1f38"), 2.6)
 	var mat_jet_glow := _mat(Color("7ff2ff"), 0.10, 0.0, 0.0, Color("2be4ff"), 2.6)
-	rig.thruster_mats.append(mat_jet_glow)
+	var mat_plasma := _mat(Color("9ff8ff"), 0.10, 0.0, 0.0, Color("22dcff"), 2.2)
+	rig.track_light(rig.thruster_mats, mat_jet_glow)
+	rig.track_light(rig.headlight_mats, mat_headlight)
+	rig.track_light(rig.taillight_mats, mat_taillight)
+	rig.track_light(rig.accent_mats, mat_plasma)
 
 	# ---- 1. Four Oversized Racing Slick Wheels (touching y = 0) ----
 	var wheel_specs: Array[Array] = [
@@ -211,8 +348,10 @@ static func _build_hero_shopping_cart(holder: Node3D, entry: Dictionary) -> void
 		var wr: float = float(w[3])
 		var ww: float = float(w[4])
 		var side_sign: float = signf(wx)
-		# Rubber slick tire
-		_add_cyl(root, wr, wr, ww, Vector3(wx, wy, wz), mat_tire, Vector3(0, 0, 90), 20)
+		# Rubber slick tire. Named so the ink hull skips it: the tread already
+		# touches y = 0 and a 10 mm outward hull would clip the ground.
+		var tire := _add_cyl(root, wr, wr, ww, Vector3(wx, wy, wz), mat_tire, Vector3(0, 0, 90), 20)
+		tire.name = "WheelTire"
 		# Deep-dish gold rim barrel
 		_add_cyl(root, wr * 0.64, wr * 0.64, ww + 0.015, Vector3(wx, wy, wz), mat_gold, Vector3(0, 0, 90), 16)
 		# Dark inner dish + chrome center lug
@@ -328,6 +467,20 @@ static func _build_hero_shopping_cart(holder: Node3D, entry: Dictionary) -> void
 		# Dark cone exhaust bell + glowing cyan plasma core coaxially aligned along +Y
 		_add_cyl(thruster, 0.138, 0.108, 0.15, Vector3(0.0,  0.29, 0.0), mat_carbon, Vector3.ZERO, 16)
 		_add_cyl(thruster, 0.072, 0.095, 0.08, Vector3(0.0,  0.34, 0.0), mat_jet_glow, Vector3.ZERO, 14)
+		# Glowing cyan plasma intake ring + spinning turbine core node
+		_add_ring(thruster, 0.052, 0.096, Vector3(0.0, -0.30, 0.0), mat_plasma, Vector3.ZERO, 12)
+		var fan := Node3D.new()
+		fan.name = "TurbineCoreL" if sx < 0.0 else "TurbineCoreR"
+		fan.position = Vector3(0.0, -0.18, 0.0)
+		thruster.add_child(fan)
+		for blade: int in range(3):
+			var ang: float = TAU * float(blade) / 3.0
+			var blade_mi := _add_box(fan, Vector3(0.11, 0.018, 0.04),
+				Vector3(cos(ang) * 0.055, 0.0, sin(ang) * 0.055), mat_steel)
+			blade_mi.rotation.y = -ang
+		fan.set_meta("spin_axis", Vector3.UP)
+		fan.set_meta("spin_speed", 10.0)
+		rig.spinning_parts.append(fan)
 		# Mounting bracket strut locking thruster cleanly to rear chassis frame
 		_add_strut(root, Vector3(tx, ty + 0.02, tz - 0.10),
 			Vector3(sx * 0.40, 0.50, 0.66), 0.024, mat_steel, 8)
@@ -341,13 +494,13 @@ static func _build_hero_shopping_cart(holder: Node3D, entry: Dictionary) -> void
 	# ---- 6. Rear Carbon GT Wing Spoiler ----
 	for sx: float in [-1.0, 1.0]:
 		_add_box(root, Vector3(0.032, 0.24, 0.10), Vector3(sx * 0.26, 1.38, 0.68), mat_gold, Vector3(-16.0, 0.0, 0.0))
-	_add_box(root, Vector3(1.06, 0.042, 0.24), Vector3(0.0, 1.49, 0.72), mat_carbon, Vector3(10.0, 0.0, 0.0))
-	_add_box(root, Vector3(1.04, 0.018, 0.07), Vector3(0.0, 1.515, 0.80), mat_gold, Vector3(10.0, 0.0, 0.0))
+	_add_box(root, Vector3(1.00, 0.042, 0.24), Vector3(0.0, 1.49, 0.72), mat_carbon, Vector3(10.0, 0.0, 0.0))
+	_add_box(root, Vector3(0.98, 0.018, 0.07), Vector3(0.0, 1.515, 0.80), mat_gold, Vector3(10.0, 0.0, 0.0))
 	for sx: float in [-1.0, 1.0]:
-		_add_box(root, Vector3(0.034, 0.19, 0.30), Vector3(sx * 0.54, 1.48, 0.72), mat_red)
+		_add_box(root, Vector3(0.034, 0.19, 0.30), Vector3(sx * 0.51, 1.48, 0.72), mat_red)
 
 	# ---- 7. Swaying SlopMart Racing Pennant Flag ----
-	_add_strut(root, Vector3(0.45, 1.24, 0.64), Vector3(0.48, 1.72, 0.70), 0.011, mat_chrome, 8)
+	_add_strut(root, Vector3(0.45, 1.24, 0.64), Vector3(0.48, 1.72, 0.70), 0.013, mat_chrome, 8)
 	var flag_pivot := Node3D.new()
 	flag_pivot.position = Vector3(0.48, 1.66, 0.70)
 	root.add_child(flag_pivot)
@@ -356,15 +509,30 @@ static func _build_hero_shopping_cart(holder: Node3D, entry: Dictionary) -> void
 	_add_box(flag_pivot, Vector3(0.020, 0.06, 0.12), Vector3(0.0, -0.03, 0.18), mat_carbon)
 	rig.flag_pivot = flag_pivot
 
+	# Comic-arcade ink outline across the big silhouette pieces (wires skipped).
+	_add_outline(root, scale_k)
+
 
 # --------------------------------------------------------------------------
 # Bolt-on upgrades & glossy automotive finish for Kenney road & race vehicles
 
 
+static func _add_exhaust_pipe(parent: Node3D, pos: Vector3, length: float,
+		radius: float, mat: Material) -> MeshInstance3D:
+	## Chrome tip pointing aft along +Z. The barrel is pushed into the rear
+	## bumper/valance so only the mouth shows and boost flames leave real metal.
+	return _add_cyl(parent, radius, radius, length, pos, mat, Vector3(90.0, 0.0, 0.0), 12)
+
+
 static func _add_vehicle_upgrades(holder: Node3D, id: String,
 		scaled_size: Vector3, yaw_deg: float) -> void:
-	## Attach lights, exhausts, spoilers, and role hardware in normalized
-	## forward=-Z space (undoing holder's yaw_deg so coords are always consistent).
+	## Bolt ONE to THREE signature pieces onto a GLB chassis, in normalised
+	## front=-Z space (undone holder yaw so coordinates never flip).
+	##
+	## Every anchor is a measured surface and every piece is embedded 2-4 cm
+	## into real bodywork. The Kenney kits already paint their own headlights,
+	## taillights and role hardware, so this function adds NO lens boxes and
+	## never stacks a second spoiler / roof sign / lightbar / push-bumper on top.
 	var kit := Node3D.new()
 	kit.name = "UpgradeKit"
 	kit.rotation.y = deg_to_rad(-yaw_deg)
@@ -373,75 +541,116 @@ static func _add_vehicle_upgrades(holder: Node3D, id: String,
 	var rig := _VehicleLiveRig.new()
 	rig.name = "LiveRig"
 	kit.add_child(rig)
+	holder.set_meta("live_rig", rig)
+
+	# One clean kit palette; each chassis picks the two or three it needs.
+	var mat_chrome := _mat(Color("e8eef8"), 0.16, 0.90, 0.40)
+	var mat_carbon := _mat(Color("171a26"), 0.30, 0.30, 0.40)
+	var mat_gold := _mat(Color("ffbe26"), 0.20, 0.84, 0.45)
+	var mat_cyan_glow := _mat(Color("9ff8ff"), 0.10, 0.0, 0.0, Color("22dcff"), 2.4)
+	var mat_red_glow := _mat(Color("ff3b4a"), 0.14, 0.0, 0.0, Color("f2384c"), 2.2)
+	var mat_taxi_glow := _mat(Color("ffe08a"), 0.12, 0.0, 0.0, Color("ffcc33"), 2.5)
 
 	var half_w: float = maxf(scaled_size.x * 0.5, 0.45)
 	var half_l: float = maxf(scaled_size.z * 0.5, 0.90)
-	var top_y: float = maxf(scaled_size.y, 0.60)
-	var is_race: bool = id == "race_car" or id.begins_with("race_car_")
+	var exhaust_tips: Array[Vector3] = []
 
-	var mat_headlight := _mat(Color("fff8dc"), 0.12, 0.0, 0.0, Color("fff0b4"), 2.8)
-	var mat_taillight := _mat(Color("ff2638"), 0.16, 0.0, 0.0, Color("ff1a32"), 2.4)
-	var mat_chrome := _mat(Color("e8eef8"), 0.18, 0.88, 0.35)
-	var mat_carbon := _mat(Color("1a1d2b"), 0.32, 0.25, 0.38)
-	var mat_gold := _mat(Color("ffbe26"), 0.22, 0.80, 0.40)
-
-	# 1. Glowing LED Headlights & Crimson Taillights
-	var light_y: float = top_y * (0.34 if is_race else 0.38)
-	var light_x: float = half_w * (0.58 if is_race else 0.64)
-	var light_w: float = clampf(half_w * 0.28, 0.14, 0.24)
-	for sx: float in [-1.0, 1.0]:
-		_add_box(kit, Vector3(light_w, 0.085, 0.05),
-			Vector3(sx * light_x, light_y, -half_l - 0.005), mat_headlight)
-		_add_box(kit, Vector3(light_w * 1.15, 0.08, 0.05),
-			Vector3(sx * light_x, light_y + 0.04, half_l + 0.005), mat_taillight)
-
-	# 2. Twin Chrome Exhaust Pipes under rear bumper
-	var ex_x: float = half_w * 0.38
-	for sx: float in [-1.0, 1.0]:
-		_add_cyl(kit, 0.052, 0.052, 0.20,
-			Vector3(sx * ex_x, 0.18, half_l - 0.02), mat_chrome, Vector3(90, 0, 0), 12)
-
-	# 3. Vehicle-specific bespoke styling upgrades
-	if id == "sports":
-		# Sleek Carbon GT Rear Wing + Gold Endplate Trim
-		var wing_y: float = top_y * 0.86
-		var wing_z: float = half_l * 0.78
-		for sx: float in [-1.0, 1.0]:
-			_add_box(kit, Vector3(0.035, 0.22, 0.09), Vector3(sx * half_w * 0.50, wing_y - 0.08, wing_z), mat_carbon)
-			_add_box(kit, Vector3(0.032, 0.16, 0.26), Vector3(sx * (half_w * 0.98), wing_y + 0.03, wing_z + 0.02), mat_gold)
-		_add_box(kit, Vector3(half_w * 1.96, 0.04, 0.22), Vector3(0.0, wing_y + 0.04, wing_z + 0.02), mat_carbon, Vector3(9.0, 0.0, 0.0))
-	elif is_race:
-		# Glowing cyan rear diffuser strip + gold aero mirrors
-		var mat_neon := _mat(Color("3ae6ff"), 0.12, 0.0, 0.0, Color("22dcff"), 2.4)
-		_add_box(kit, Vector3(half_w * 1.08, 0.045, 0.05),
-			Vector3(0.0, 0.16, half_l + 0.015), mat_neon)
-		rig.thruster_mats.append(mat_neon)
-	elif id == "police":
-		# Animated Flashing Red/Blue Roof Lightbar + Front Push Bumper
-		var bar_y: float = top_y + 0.055
-		var mat_p_red := _mat(Color("ff2233"), 0.15, 0.0, 0.0, Color("ff1428"), 3.6)
-		var mat_p_blue := _mat(Color("2288ff"), 0.15, 0.0, 0.0, Color("1a7cff"), 0.4)
-		_add_box(kit, Vector3(half_w * 1.05, 0.05, 0.16), Vector3(0.0, bar_y - 0.03, -0.06), mat_carbon)
-		_add_box(kit, Vector3(half_w * 0.46, 0.09, 0.14), Vector3(-half_w * 0.28, bar_y + 0.03, -0.06), mat_p_red)
-		_add_box(kit, Vector3(half_w * 0.46, 0.09, 0.14), Vector3( half_w * 0.28, bar_y + 0.03, -0.06), mat_p_blue)
-		_add_box(kit, Vector3(half_w * 1.24, 0.16, 0.08), Vector3(0.0, 0.34, -half_l - 0.05), mat_carbon)
-		rig.police_red_mat = mat_p_red
-		rig.police_blue_mat = mat_p_blue
-	elif id == "taxi":
-		# Glowing Amber TAXI Roof Beacon
-		var mat_taxi := _mat(Color("ffd93b"), 0.20, 0.0, 0.0, Color("ffbe18"), 2.4)
-		_add_box(kit, Vector3(0.56, 0.14, 0.20), Vector3(0.0, top_y + 0.06, -0.06), mat_taxi)
-	elif id == "van" or id == "truck":
-		# Heavy Chrome Bullbar + Roof Utility Rack
-		_add_box(kit, Vector3(half_w * 1.38, 0.065, 0.07), Vector3(0.0, 0.44, -half_l - 0.05), mat_chrome)
-		_add_box(kit, Vector3(half_w * 1.38, 0.065, 0.07), Vector3(0.0, 0.28, -half_l - 0.05), mat_chrome)
-		for sx: float in [-1.0, 1.0]:
-			_add_box(kit, Vector3(0.06, 0.28, 0.07), Vector3(sx * half_w * 0.56, 0.36, -half_l - 0.05), mat_chrome)
-		if id == "van":
+	var key: String = "race_car" if id.begins_with("race_car") else id
+	match key:
+		"sedan":
+			# 1. Carbon chin splitter slid under the front bumper (face z=-1.35,
+			#    hw=0.42, bottom y=0.16): the 0.84 m plate sits inside the
+			#    painted bumper width with its lip buried in the valance.
+			_add_box(kit, Vector3(0.84, 0.045, 0.26), Vector3(0.0, 0.175, -1.24), mat_carbon)
+			# 2. Ducktail lip embedded 3 cm into the real trunk deck (y=0.74).
+			_add_box(kit, Vector3(0.82, 0.06, 0.16), Vector3(0.0, 0.73, 1.22),
+				mat_carbon, Vector3(16.0, 0.0, 0.0))
+			# 3. Twin chrome tips flush through the rear valance.
 			for sx: float in [-1.0, 1.0]:
-				_add_box(kit, Vector3(0.05, 0.06, half_l * 1.25), Vector3(sx * half_w * 0.72, top_y + 0.03, 0.08), mat_carbon)
-			_add_box(kit, Vector3(half_w * 1.48, 0.04, 0.07), Vector3(0.0, top_y + 0.05, -0.35), mat_chrome)
-			_add_box(kit, Vector3(half_w * 1.48, 0.04, 0.07), Vector3(0.0, top_y + 0.05,  0.48), mat_chrome)
+				_add_exhaust_pipe(kit, Vector3(sx * 0.26, 0.20, 1.29), 0.16, 0.050, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.26, 0.20, 1.38))
+		"sports":
+			# 1. Carbon aero splitter with a thin gold leading lip, tucked flush
+			#    under the front bumper. The GLB already models its own rear
+			#    `spoiler` node, so the tail is left completely clean.
+			_add_box(kit, Vector3(0.88, 0.045, 0.28), Vector3(0.0, 0.17, -1.24), mat_carbon)
+			_add_box(kit, Vector3(0.88, 0.022, 0.06), Vector3(0.0, 0.155, -1.36), mat_gold)
+			# 2. Quad chrome tips sunk into the lower rear bumper.
+			for sx: float in [-1.0, 1.0]:
+				for dx: float in [0.16, 0.28]:
+					_add_exhaust_pipe(kit, Vector3(sx * dx, 0.20, 1.28), 0.18, 0.040, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.22, 0.20, 1.38))
+		"taxi":
+			# 1. Warm-amber glow insert seated flush inside the modeled roof
+			#    sign (z=-0.07..+0.42, y=1.28..1.47). No second sign, no antenna.
+			_add_led(kit, Vector3(0.16, 0.10, 0.34), Vector3(0.0, 1.37, 0.17), mat_taxi_glow)
+			rig.track_light(rig.accent_mats, mat_taxi_glow)
+			# 2. Twin chrome tips flush through the rear bumper (face z=1.35).
+			for sx: float in [-1.0, 1.0]:
+				_add_exhaust_pipe(kit, Vector3(sx * 0.25, 0.19, 1.28), 0.16, 0.048, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.25, 0.19, 1.38))
+		"van":
+			# 1. Low carbon roof spoiler embedded 3 cm into the flat rear roof
+			#    (roof y=1.47, z=-0.74..+1.23): it lies ON the roof, no legs.
+			_add_box(kit, Vector3(0.92, 0.07, 0.20), Vector3(0.0, 1.47, 1.14),
+				mat_carbon, Vector3(10.0, 0.0, 0.0))
+			# 2. Twin chrome tips flush through the rear face (z=1.50).
+			for sx: float in [-1.0, 1.0]:
+				_add_exhaust_pipe(kit, Vector3(sx * 0.28, 0.20, 1.43), 0.18, 0.050, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.28, 0.20, 1.53))
+		"truck":
+			# 1. Twin vertical chrome stacks hugging the cab rear wall (cab back
+			#    z=+0.03, hw=0.52): each 5.5 cm barrel laps 2.5 cm into the wall
+			#    and rides 14 cm above the 1.50 m cab roof, with two tie-bars
+			#    per stack running inboard into the cab skin.
+			for sx: float in [-1.0, 1.0]:
+				_add_cyl(kit, 0.055, 0.055, 1.14, Vector3(sx * 0.50, 1.07, 0.06),
+					mat_chrome, Vector3.ZERO, 14)
+				for bar_y: float in [0.70, 1.25]:
+					_add_strut(kit, Vector3(sx * 0.42, bar_y, 0.05),
+						Vector3(sx * 0.50, bar_y, 0.05), 0.022, mat_chrome, 8)
+			# 2. Twin lower rear pipes flush under the cargo bed (face z=1.70).
+			for sx: float in [-1.0, 1.0]:
+				_add_exhaust_pipe(kit, Vector3(sx * 0.30, 0.22, 1.63), 0.18, 0.048, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.30, 0.22, 1.73))
+		"police":
+			# 1. Red/blue strobe pods dropped straight onto the modeled roof
+			#    lightbar (z=-0.17..0.00, y=1.05..1.13, hw=0.26). The GLB also
+			#    owns the push-bumper, so nothing is double-stacked.
+			var mat_p_red := _mat(Color("ff2233"), 0.14, 0.0, 0.0, Color("ff1428"), 3.6)
+			var mat_p_blue := _mat(Color("2288ff"), 0.14, 0.0, 0.0, Color("1a7cff"), 0.4)
+			_add_led(kit, Vector3(0.22, 0.08, 0.14), Vector3(-0.13, 1.095, -0.085), mat_p_red)
+			_add_led(kit, Vector3(0.22, 0.08, 0.14), Vector3(0.13, 1.095, -0.085), mat_p_blue)
+			rig.police_red_mat = mat_p_red
+			rig.police_blue_mat = mat_p_blue
+			# 2. Twin chrome pursuit tips flush through the rear bumper.
+			for sx: float in [-1.0, 1.0]:
+				_add_exhaust_pipe(kit, Vector3(sx * 0.24, 0.23, 1.28), 0.16, 0.048, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.24, 0.23, 1.38))
+		"race_car":
+			# 1. Glowing F1 rain light plus a cyan diffuser bar, embedded in the
+			#    lower rear centre (tail z=+1.14) and riding the thruster pulse.
+			_add_led(kit, Vector3(0.10, 0.09, 0.06), Vector3(0.0, 0.30, 1.13), mat_red_glow)
+			_add_led(kit, Vector3(0.46, 0.04, 0.06), Vector3(0.0, 0.20, 1.13), mat_cyan_glow)
+			rig.track_light(rig.thruster_mats, mat_red_glow)
+			rig.track_light(rig.thruster_mats, mat_cyan_glow)
+			# 2. Twin chrome tips flush into the diffuser (hw=0.43).
+			for sx: float in [-1.0, 1.0]:
+				_add_exhaust_pipe(kit, Vector3(sx * 0.16, 0.26, 1.09), 0.14, 0.042, mat_chrome)
+				exhaust_tips.append(Vector3(sx * 0.16, 0.26, 1.18))
+		_:
+			# Unknown/future chassis: one flush twin-tip exhaust derived from the
+			# measured rear face, so it can never hang in mid-air.
+			for sx: float in [-1.0, 1.0]:
+				var tip_x: float = sx * minf(0.26, half_w * 0.36)
+				_add_exhaust_pipe(kit, Vector3(tip_x, 0.20, half_l - 0.06), 0.16, 0.050, mat_chrome)
+				exhaust_tips.append(Vector3(tip_x, 0.20, half_l + 0.03))
+
+	if not exhaust_tips.is_empty():
+		holder.set_meta("exhaust_nozzles", exhaust_tips)
+
+	# Comic-arcade ink outline across every bolt-on (emissive lights skipped).
+	_add_outline(kit, 1.0)
 
 
 static func _force_visible_materials(node: Node, apply_clearcoat: bool = false) -> void:
@@ -457,11 +666,39 @@ static func _force_visible_materials(node: Node, apply_clearcoat: bool = false) 
 					opaque.cull_mode = BaseMaterial3D.CULL_DISABLED
 					opaque.no_depth_test = false
 					opaque.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
-					if apply_clearcoat and opaque.roughness < 0.82:
-						opaque.clearcoat_enabled = true
-						opaque.clearcoat = 0.42
-						opaque.clearcoat_roughness = 0.20
-						opaque.roughness = clampf(opaque.roughness * 0.82, 0.16, 0.72)
+					var albedo: Color = opaque.albedo_color
+					# Drag-and-drop GLBs often bind cockpit glass to a mid-value
+					# base colour, so the material name is the second detector:
+					# the PRO RACER's raceCarWhite canopy only clears the
+					# luminance gate by a hair. Rubber is excluded so tires stay
+					# matte instead of turning into glossy indigo glass.
+					var source_name: String = material.resource_name.to_lower()
+					var named_glass: bool = source_name.contains("glass")
+					var is_rubber: bool = source_name.contains("tire") \
+						or source_name.contains("tyre") or source_name.contains("rubber") \
+						or source_name.contains("wheel")
+					if apply_clearcoat and not is_rubber:
+						if albedo.get_luminance() < 0.26 or named_glass:
+							# Sleek deep-indigo comic glass: crisp, dark and glossy.
+							opaque.albedo_color = Color("141d33")
+							opaque.roughness = 0.08
+							opaque.metallic = 0.0
+							opaque.clearcoat_enabled = true
+							opaque.clearcoat = 0.90
+							opaque.clearcoat_roughness = 0.06
+						else:
+							# Vibrant toy-like automotive clearcoat. Dull (but
+							# coloured) albedos get a small saturation lift so a
+							# washed-out GLB paint still reads as fresh livery;
+							# neutral greys keep their hue instead of gaining one.
+							if albedo.s > 0.06 and albedo.s < 0.55:
+								albedo.s = minf(albedo.s + (0.55 - albedo.s) * 0.45, 1.0)
+								albedo.v = minf(albedo.v * 1.06, 1.0)
+								opaque.albedo_color = albedo
+							opaque.clearcoat_enabled = true
+							opaque.clearcoat = 0.56
+							opaque.clearcoat_roughness = 0.14
+							opaque.roughness = clampf(opaque.roughness * 0.80, 0.14, 0.62)
 					mesh_instance.set_surface_override_material(surface, opaque)
 	for child: Node in node.get_children():
 		_force_visible_materials(child, apply_clearcoat)
@@ -488,10 +725,10 @@ static func _apply_custom_paint(root: Node, entry: Dictionary) -> void:
 	var target_surf: int = int(entry.get("paint_surface", 1))
 	var paint_mat := StandardMaterial3D.new()
 	paint_mat.albedo_color = paint_col
-	paint_mat.roughness = 0.22
+	paint_mat.roughness = 0.20
 	paint_mat.metallic = 0.14
 	paint_mat.clearcoat_enabled = true
-	paint_mat.clearcoat = 0.65
+	paint_mat.clearcoat = 0.56
 	paint_mat.clearcoat_roughness = 0.14
 	paint_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
@@ -502,20 +739,35 @@ static func _apply_custom_paint(root: Node, entry: Dictionary) -> void:
 			var mi := n as MeshInstance3D
 			if mi.mesh != null and (target_node == "" or mi.name.to_lower().contains(target_node)):
 				if target_surf >= 0 and target_surf < mi.mesh.get_surface_count():
+					# Carry the ink outline across the repaint: the paint material
+					# is rebuilt from scratch, so without this the hull would be
+					# dropped and the body would flatten into the background
+					# until the whole kit is rebuilt.
+					var prev: Material = mi.get_active_material(target_surf)
+					if prev != null:
+						paint_mat.next_pass = prev.next_pass
 					mi.set_surface_override_material(target_surf, paint_mat)
 		for child: Node in n.get_children():
 			queue.append(child)
 
 
+static func repaint(holder: Node3D, entry: Dictionary) -> void:
+	## Re-tints an already built vehicle (PRO RACER swatches) in place: no GLB
+	## rebuild, no re-import, no outline regeneration.
+	if holder == null or not is_instance_valid(holder):
+		return
+	_apply_custom_paint(holder, entry)
+
+
 static func _add_fallback_body(holder: Node3D, entry: Dictionary) -> void:
 	## A missing/unreadable model must never become an invisible kart. The
 	## collider still works, so this fallback gives the player something solid
-	## to see and aim at.
+	## to see and aim at, plus the usual live rig so the garage select
+	## animation never trips over a missing rig.
 	var body := MeshInstance3D.new()
 	body.name = "FallbackBody"
-	var box := BoxMesh.new()
-	box.size = Vector3(float(entry.get("width", 1.5)), float(entry.get("height", 1.2)),
-		float(entry.get("length", 2.4)))
+	var box := _box_mesh(Vector3(float(entry.get("width", 1.5)),
+		float(entry.get("height", 1.2)), float(entry.get("length", 2.4))))
 	body.mesh = box
 	var material := StandardMaterial3D.new()
 	var stock_paint: Variant = entry.get("base_paint", null)
@@ -526,26 +778,115 @@ static func _add_fallback_body(holder: Node3D, entry: Dictionary) -> void:
 	body.position.y = box.size.y * 0.5
 	holder.add_child(body)
 
+	var rig := _VehicleLiveRig.new()
+	rig.name = "LiveRig"
+	holder.add_child(rig)
+	holder.set_meta("live_rig", rig)
 
-static func _add_outline(node: Node) -> void:
-	## Inverted-hull ink line around the cart. This is the 3D version of the
-	## thick navy outline the menus and AI art already use, and it is what
+
+# --------------------------------------------------------------------------
+# Comic-arcade ink outline
+
+
+static func _is_low_spec_web() -> bool:
+	## The Web Low-Spec tier skips the inverted-hull ink outline: the extra pass
+	## doubles the primitive count on a target that can barely fill its pixels.
+	var loop: MainLoop = Engine.get_main_loop()
+	if loop == null or not (loop is SceneTree):
+		return false
+	var root: Window = (loop as SceneTree).root
+	if root == null:
+		return false
+	var wq: Node = root.get_node_or_null("WebQuality")
+	if wq == null:
+		return false
+	if wq.has_method("is_low_spec"):
+		return bool(wq.call("is_low_spec"))
+	return bool(wq.get("_low_tier"))
+
+
+static func _outline_material(thickness: float) -> ShaderMaterial:
+	## Cache one outline material per quantized thickness so a whole vehicle
+	## reuses the same ShaderMaterial instead of allocating one per surface.
+	var key: float = snappedf(thickness, 0.0005)
+	if _outline_cache.has(key):
+		return _outline_cache[key] as ShaderMaterial
+	var outline := ShaderMaterial.new()
+	outline.shader = OUTLINE_SHADER
+	outline.set_shader_parameter("thickness", thickness)
+	outline.set_shader_parameter("outline_color", OUTLINE_COLOR)
+	_outline_cache[key] = outline
+	return outline
+
+
+static func _add_outline(node: Node, scale_factor: float) -> void:
+	## Inverted-hull ink line around a vehicle body. This is the 3D version of
+	## the crisp navy outline the menus and AI art already use, and it is what
 	## stops the photo-textured models from looking pasted onto the flat UI.
+	## The shader displaces along NORMAL in local mesh space BEFORE the parent
+	## scale applies, so the thickness is divided by that scale (with a floor)
+	## to keep the world-space ink line identical on every import scale.
+	## The WebQuality probe is a node lookup, so it runs ONCE per vehicle here
+	## instead of once per mesh. The outline ShaderMaterial and the per-vehicle
+	## original -> outlined copy cache are hoisted out of the recursion for the
+	## same reason: a whole kart reuses one or two ink materials.
+	if _is_low_spec_web():
+		return
+	var outline_mat: ShaderMaterial = _outline_material(
+		OUTLINE_WORLD_THICKNESS / maxf(scale_factor, 0.25))
+	var outlined_override_cache: Dictionary = {}
+	_add_outline_recursive(node, outline_mat, outlined_override_cache)
+
+
+static func _add_outline_recursive(node: Node, outline_mat: ShaderMaterial,
+		override_cache: Dictionary) -> void:
 	if node is MeshInstance3D:
 		var mesh_instance := node as MeshInstance3D
-		if mesh_instance.mesh != null:
-			for surface in mesh_instance.mesh.get_surface_count():
-				var material: Material = mesh_instance.get_active_material(surface)
-				if material == null:
-					continue
-				var copy: Material = material.duplicate()
-				var outline := ShaderMaterial.new()
-				outline.shader = OUTLINE_SHADER
-				outline.set_shader_parameter("thickness", 0.018)
-				copy.next_pass = outline
-				mesh_instance.set_surface_override_material(surface, copy)
+		var lname: String = mesh_instance.name.to_lower()
+		var skip_ink: bool = mesh_instance.has_meta("outline_skip") or mesh_instance.mesh == null
+		if lname.contains("wheel") or lname.contains("tire"):
+			# The tread already touches y = 0, so a 10 mm outward hull would dig
+			# into curbs and ramps instead of drawing an ink line.
+			skip_ink = true
+		if not skip_ink:
+			if mesh_instance.material_override != null:
+				# Primitive bolt-ons (box / cylinder / torus) draw through
+				# `material_override`, and setting a surface override on top of
+				# it makes the Forward Mobile renderer log `Parameter material
+				# is null.` while the override wins the draw and hides the ink
+				# hull. Replace the override with an outlined copy instead of
+				# stacking a second override on it.
+				var mo: Material = mesh_instance.material_override
+				if mo is BaseMaterial3D and (mo as BaseMaterial3D).emission_enabled:
+					# Emissive lights stay clean and un-inked.
+					pass
+				else:
+					var outlined: Material = override_cache.get(mo) as Material
+					if outlined == null:
+						outlined = mo.duplicate() as Material
+						if outlined != null:
+							outlined.next_pass = outline_mat
+							override_cache[mo] = outlined
+					if outlined != null:
+						mesh_instance.material_override = outlined
+			else:
+				# GLB meshes share their materials, so only the surfaces that
+				# still point at the shared resource need a private copy.
+				for surface in mesh_instance.mesh.get_surface_count():
+					var material: Material = mesh_instance.get_active_material(surface)
+					if material == null:
+						continue
+					if material is BaseMaterial3D and (material as BaseMaterial3D).emission_enabled:
+						continue
+					var copy: Material = material
+					if mesh_instance.get_surface_override_material(surface) == null:
+						copy = material.duplicate() as Material
+					if copy == null:
+						continue
+					copy.next_pass = outline_mat
+					mesh_instance.set_surface_override_material(surface, copy)
 	for child: Node in node.get_children():
-		_add_outline(child)
+		_add_outline_recursive(child, outline_mat, override_cache)
 
 
 static func _measure(node: Node, xform: Transform3D, acc: Array) -> void:

@@ -275,6 +275,12 @@ var custom_allocation: Dictionary = {}
 
 var _boost_regen_timer: float = 0.0
 var _pad_burst_timer: float = 0.0
+var item_ultra_boost_timer: float = 0.0 ## Active 12 s Mystery Box ULTRA BOOST countdown (s).
+var item_ultra_boost_target_speed: float = 0.0 ## Equalized ultra top speed (m/s) during ULTRA BOOST.
+var item_turbo_timer: float = 0.0 ## Active Triple-Turbo burst timer (s).
+var item_spinout_timer: float = 0.0 ## Active spinout recovery timer from traps/rockets/shockwaves (s).
+var _item_spinout_angle: float = 0.0
+var _item_spinout_dir: float = 1.0
 var _was_boosting: bool = false
 var _air_time: float = 0.0
 var _tumble_pitch: float = 0.0
@@ -789,9 +795,101 @@ func get_drift_direction() -> int:
 	return _drift_dir
 
 
+func get_ground_roll() -> float:
+	## Current terrain/banked-road roll angle in radians (for chase camera roll).
+	if not is_on_floor() or _support_count <= 0:
+		return 0.0
+	if not is_finite(_slope_roll):
+		return 0.0
+	return clampf(_slope_roll, -0.52, 0.52)
+
+
 func get_active_drift_boost_tier() -> int:
 	## Tier (1..3) of the currently burning drift mini-turbo, or `0` if inactive.
 	return _active_mini_boost_tier if _mini_boost_timer > 0.0 else 0
+
+
+func is_ultra_boosting() -> bool:
+	return item_ultra_boost_timer > 0.0
+
+
+func is_item_spinning_out() -> bool:
+	return item_spinout_timer > 0.0
+
+
+func activate_ultra_boost(duration: float, target_speed: float) -> void:
+	## Mystery Box 12-second ULTRA SUPER BOOST: insane catch-up speed regardless
+	## of vehicle class, with ZERO immunity so traps/shockwaves/rockets stay fun!
+	if remote_mode:
+		return
+	item_ultra_boost_timer = maxf(item_ultra_boost_timer, duration)
+	item_ultra_boost_target_speed = maxf(target_speed, max_speed * 1.65)
+	boost_active = true
+	boost_amount = max_boost
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() > 0.001:
+		fwd = fwd.normalized()
+		var cur_fwd: float = velocity.dot(fwd)
+		var kick_target: float = minf(item_ultra_boost_target_speed * 0.86, cur_fwd + 14.0)
+		if cur_fwd < kick_target:
+			velocity += fwd * (kick_target - cur_fwd)
+	_stretch_impulse = maxf(_stretch_impulse, 0.85)
+	if _camera_rig != null:
+		_camera_rig.punch_fov(10.5)
+		_camera_rig.add_shake(0.32)
+	if _feedback != null:
+		_feedback.on_boost_started()
+
+
+func activate_turbo_burst(duration: float = 2.2, kick: float = 8.5) -> void:
+	## Snappy instant turbo surge used by Triple Turbo Mystery Box charges.
+	if remote_mode:
+		return
+	item_turbo_timer = maxf(item_turbo_timer, duration)
+	boost_active = true
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() > 0.001:
+		fwd = fwd.normalized()
+		var cur_fwd: float = velocity.dot(fwd)
+		var cap: float = max_speed * 1.48
+		if cur_fwd < cap:
+			velocity += fwd * minf(kick, cap - cur_fwd)
+	_stretch_impulse = maxf(_stretch_impulse, 0.55)
+	if _camera_rig != null:
+		_camera_rig.punch_fov(6.5)
+		_camera_rig.add_shake(0.18)
+	if _feedback != null:
+		_feedback.on_boost_started()
+
+
+func apply_item_spinout(duration: float, launch_impulse: Vector3, spin_dir: float = 1.0) -> void:
+	## Dramatic cartoon spinout + pop-up knockback from a Shockwave, Slop Trap,
+	## or Slop Seeker. Works even during ULTRA BOOST (no immunity!).
+	if remote_mode:
+		return
+	item_spinout_timer = maxf(item_spinout_timer, clampf(duration, 0.55, 2.2))
+	_item_spinout_dir = -1.0 if spin_dir < 0.0 else 1.0
+	_mini_boost_timer = 0.0
+	item_turbo_timer = 0.0
+	_drift_charge = 0.0
+	_drift_charging = false
+	_drift_dir = 0
+	var horiz := Vector2(velocity.x, velocity.z) * 0.42
+	velocity.x = horiz.x
+	velocity.z = horiz.y
+	if launch_impulse.is_finite():
+		var clamped_imp: Vector3 = launch_impulse.limit_length(24.0)
+		clamped_imp.y = clampf(clamped_imp.y, 0.0, 9.5)
+		velocity += clamped_imp
+	_squash_impulse = maxf(_squash_impulse, 0.85)
+	_susp_vel += 0.32
+	if _camera_rig != null:
+		_camera_rig.add_shake(0.68)
+		_camera_rig.punch_fov(-5.0)
+	if _feedback != null:
+		_feedback.on_collision(0.85)
 
 
 func is_handbraking() -> bool:
@@ -1302,8 +1400,26 @@ func _update_drive(delta: float, handbrake_held: bool, raw_steer: float) -> void
 			accel_mult = boost_acceleration_multiplier
 	var eff_max_speed: float = max_speed * speed_mult
 	var eff_accel: float = acceleration * accel_mult * drive_traction
+	if item_ultra_boost_timer > 0.0:
+		# Respect the vehicle's off-track / hazard speed ceiling: Ultra Boost
+		# may not fully cancel a grass or ice slowdown.
+		eff_max_speed = minf(maxf(eff_max_speed, item_ultra_boost_target_speed),
+			max_speed * 1.75)
+		eff_accel = maxf(eff_accel * 2.2, 42.0)
+	elif item_turbo_timer > 0.0:
+		eff_max_speed = maxf(eff_max_speed, max_speed * 1.48)
+		eff_accel *= 1.65
+	if item_spinout_timer > 0.0:
+		eff_max_speed *= 0.44
+		eff_accel *= 0.45
 	var throttle: float = ai_throttle if ai_mode else 0.0 if _input_locked_now else Input.get_action_strength("accelerate")
 	var braking: float = ai_brake if ai_mode else 0.0 if _input_locked_now else Input.get_action_strength("brake")
+	# Apply the Ultra Boost throttle floor AFTER braking is read: clamping it
+	# earlier (before `braking` existed) made boost refuse to brake/reverse and
+	# left an AI wall-recovery cart stuck on the throttle forever.
+	if item_ultra_boost_timer > 0.0 and item_spinout_timer <= 0.0 \
+			and not _input_locked_now and braking <= 0.05:
+		throttle = maxf(throttle, 0.88)
 	if braking > 0.05 and fwd_speed <= 0.5:
 		_reverse_hold += delta
 	else:
@@ -1399,8 +1515,8 @@ func _update_drive(delta: float, handbrake_held: bool, raw_steer: float) -> void
 			# Handbrake lowers lateral grip for drift initiation without applying
 			# any foot-brake deceleration.
 			grip = drift_grip * lat_grip_scale
-		elif grounded and _mini_boost_timer > 0.0:
-			# Crisp hook-up when rocketing out of an apex on a mini-turbo.
+		elif grounded and (item_ultra_boost_timer > 0.0 or _mini_boost_timer > 0.0):
+			# Crisp hook-up when rocketing at ultra speed or out of an apex.
 			grip *= 1.65
 		if grounded and not handbrake_held:
 			var steering_bite: float = clampf(absf(fwd_speed) / maxf(max_speed, 1.0), 0.0, 1.0)
@@ -1540,6 +1656,8 @@ func _apply_steering(steer_input: float, raw_steer: float,
 	authority *= clampf(1.0 - weight_transfer * weight_transfer_steering, 0.96, 1.25)
 	if _bump_timer > 0.0:
 		authority *= BUMP_STEER_AUTHORITY
+	if item_spinout_timer > 0.0:
+		authority *= 0.24
 	if not is_on_floor():
 		authority *= air_control_strength
 	if _drift_dir != 0 and handbrake_held and fwd_speed > 1.5:
@@ -1765,6 +1883,10 @@ func _clamp_horizontal_speed() -> void:
 	## Safety net: never let an impact or physics recovery fling the kart.
 	var top_mult: float = maxf(boost_speed_multiplier, _mini_boost_speed_mult)
 	var cap: float = max_speed * top_mult + 2.0
+	if item_ultra_boost_timer > 0.0:
+		cap = minf(maxf(cap, item_ultra_boost_target_speed + 6.0), max_speed * 1.85)
+	elif item_turbo_timer > 0.0:
+		cap = maxf(cap, max_speed * 1.54 + 4.0)
 	var horizontal := Vector2(velocity.x, velocity.z)
 	if horizontal.length() > cap:
 		horizontal = horizontal.normalized() * cap
@@ -1814,6 +1936,11 @@ func _update_boost(delta: float, held: bool) -> void:
 	_pad_burst_timer = maxf(_pad_burst_timer - delta, 0.0)
 	_mini_boost_timer = maxf(_mini_boost_timer - delta, 0.0)
 	_boost_kick_cooldown = maxf(_boost_kick_cooldown - delta, 0.0)
+	item_ultra_boost_timer = maxf(item_ultra_boost_timer - delta, 0.0)
+	item_turbo_timer = maxf(item_turbo_timer - delta, 0.0)
+	item_spinout_timer = maxf(item_spinout_timer - delta, 0.0)
+	if item_ultra_boost_timer <= 0.0:
+		item_ultra_boost_target_speed = 0.0
 	if _mini_boost_timer <= 0.0:
 		_active_mini_boost_tier = 0
 		_mini_boost_speed_mult = drift_boost_speed_multiplier
@@ -1851,9 +1978,11 @@ func _update_boost(delta: float, held: bool) -> void:
 		boost_amount = maxf(boost_amount - boost_drain_per_second * delta, 0.0)
 		boost_active = true
 		_manual_boost_active = true
-	elif _pad_burst_timer > 0.0:
+	elif _pad_burst_timer > 0.0 or item_ultra_boost_timer > 0.0 or item_turbo_timer > 0.0:
 		boost_active = true
 		_manual_boost_active = true
+		if item_ultra_boost_timer > 0.0:
+			boost_amount = minf(boost_amount + boost_regen_per_second * 1.5 * delta, max_boost)
 	else:
 		# A drift mini-turbo is free: the meter keeps regenerating through it.
 		_manual_boost_active = false
@@ -2143,6 +2272,13 @@ func _drive_visual_flex(delta: float, target_pitch: float, target_roll: float,
 	_susp_vel += (-_susp_pos * suspension_stiffness - _susp_vel * suspension_damping) * delta
 	_susp_pos = clampf(_susp_pos + _susp_vel * delta, -0.12, 0.07)
 	_mesh_root.position.y = SUSPENSION_PIVOT_HEIGHT + _susp_pos + _hop_offset
+	if item_spinout_timer > 0.0:
+		_item_spinout_angle = wrapf(_item_spinout_angle + _item_spinout_dir * TAU * 2.2 * delta, -PI, PI)
+	elif absf(_item_spinout_angle) > 0.002:
+		_item_spinout_angle = lerp_angle(_item_spinout_angle, 0.0, 1.0 - exp(-14.0 * delta))
+	else:
+		_item_spinout_angle = 0.0
+	_mesh_root.rotation.y = _item_spinout_angle
 	_mesh_root.rotation.z = _base_roll + _slope_roll + _tumble_roll
 	_mesh_root.rotation.x = _base_pitch + _slope_pitch + _tumble_pitch
 
@@ -2374,11 +2510,20 @@ func reset_at(spawn_transform: Transform3D, restore_props: bool = false) -> void
 func reset_for_respawn() -> void:
 	## Clear tumble/boost/crash state without teleporting to the grid spawn.
 	## Preserves the exact pre-reset boost amount, so a respawn never grants
-	## free boost.
+	## free boost. An active Mystery Box boost is preserved too: a brief
+	## respawn must not wipe a 12 s Ultra Boost or a Triple Turbo burst.
 	var keep: Transform3D = global_transform
 	var preserved_boost: float = clampf(boost_amount, 0.0, max_boost)
+	var preserved_ultra: float = item_ultra_boost_timer
+	var preserved_ultra_speed: float = item_ultra_boost_target_speed
+	var preserved_turbo: float = item_turbo_timer
 	_reset_cart(false)
 	boost_amount = preserved_boost
+	item_ultra_boost_timer = preserved_ultra
+	item_ultra_boost_target_speed = preserved_ultra_speed
+	item_turbo_timer = preserved_turbo
+	# A respawn always clears the spinout, even though the boost survives.
+	item_spinout_timer = 0.0
 	global_transform = keep
 	_last_safe_position = keep.origin
 	_last_safe_yaw = keep.basis.get_euler().y
@@ -2416,6 +2561,11 @@ func _reset_cart(restore_props: bool = true) -> void:
 	boost_visual = 0.0
 	_boost_regen_timer = 0.0
 	_pad_burst_timer = 0.0
+	item_ultra_boost_timer = 0.0
+	item_ultra_boost_target_speed = 0.0
+	item_turbo_timer = 0.0
+	item_spinout_timer = 0.0
+	_item_spinout_angle = 0.0
 	_was_boosting = false
 	_was_manual_boosting = false
 	_boost_kick_cooldown = 0.0

@@ -55,23 +55,128 @@ class _TeaserLockBadge extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 
+	func _round_rect_pts(rect: Rect2, radius: float,
+			per_corner: int) -> PackedVector2Array:
+		## Clockwise rounded-rectangle silhouette, `per_corner + 1` samples per
+		## corner (top-right first) so the comic corner arcs stay smooth.
+		var out := PackedVector2Array()
+		var corner_centers: Array[Vector2] = [
+			Vector2(rect.end.x - radius, rect.position.y + radius),
+			Vector2(rect.end.x - radius, rect.end.y - radius),
+			Vector2(rect.position.x + radius, rect.end.y - radius),
+			Vector2(rect.position.x + radius, rect.position.y + radius),
+		]
+		for ci: int in range(4):
+			var cc: Vector2 = corner_centers[ci]
+			var a0: float = -PI * 0.5 + PI * 0.5 * float(ci)
+			for i: int in range(per_corner + 1):
+				var a: float = a0 + (PI * 0.5) * (float(i) / float(per_corner))
+				out.append(cc + Vector2(cos(a), sin(a)) * radius)
+		return out
+
+	func _shade_band_pts(rect: Rect2, radius: float,
+			per_corner: int) -> PackedVector2Array:
+		## Shade-band silhouette: flat top edge + rounded bottom corners, so the
+		## darker lower tone sits cleanly inside the body's rounded outline.
+		var out := PackedVector2Array([rect.position,
+			Vector2(rect.end.x, rect.position.y)])
+		var brc: Vector2 = Vector2(rect.end.x - radius, rect.end.y - radius)
+		var blc: Vector2 = Vector2(rect.position.x + radius, rect.end.y - radius)
+		for i: int in range(per_corner + 1):
+			var a: float = (PI * 0.5) * (float(i) / float(per_corner))
+			out.append(brc + Vector2(cos(a), sin(a)) * radius)
+		for i: int in range(per_corner + 1):
+			var b: float = PI * 0.5 + (PI * 0.5) * (float(i) / float(per_corner))
+			out.append(blc + Vector2(cos(b), sin(b)) * radius)
+		return out
+
 	func _draw() -> void:
 		var center: Vector2 = size * 0.5
-		var radius: float = 30.0
-		draw_circle(center, radius, Color(UiPalette.YELLOW, 0.10))
-		draw_arc(center, radius, 0.0, TAU, 44, Color(UiPalette.YELLOW, 0.45),
+		var ink: Color = UiPalette.INK
+		# Halo: warm radial glow (three soft washes) under a crisp double ring.
+		draw_circle(center, 32.0, Color(UiPalette.YELLOW, 0.05))
+		draw_circle(center, 28.0, Color(UiPalette.ORANGE, 0.05))
+		draw_circle(center, 23.0, Color(UiPalette.YELLOW, 0.06))
+		draw_arc(center, 27.5, 0.0, TAU, 48, Color(UiPalette.YELLOW, 0.18),
+			1.2, true)
+		draw_arc(center, 32.0, 0.0, TAU, 52, Color(UiPalette.YELLOW, 0.42),
 			2.0, true)
-		var metal := Color(0.85, 0.88, 0.98, 0.95)
-		var ink := UiPalette.INK
-		# Shackle.
-		var shackle_center: Vector2 = center + Vector2(0.0, -10.0)
-		draw_arc(shackle_center, 12.0, PI, TAU, 22, metal, 6.0, true)
-		# Body plate + keyhole.
-		var body := Rect2(center + Vector2(-17.0, -3.0), Vector2(34.0, 26.0))
-		draw_rect(body, metal, true)
-		draw_rect(body, ink, false, 2.5)
-		draw_circle(center + Vector2(0.0, 7.0), 3.4, ink)
-		draw_rect(Rect2(center + Vector2(-1.7, 8.0), Vector2(3.4, 8.0)), ink, true)
+
+		# --- Plate layout: 36 x 28 body, arch r 10.5, legs 6 px tall ---------
+		var body_size := Vector2(36.0, 28.0)
+		var arch_r: float = 10.5
+		var leg_h: float = 6.0
+		var arch_top: float = center.y - (body_size.y + leg_h + arch_r) * 0.5 + 1.5
+		var body := Rect2(Vector2(center.x - body_size.x * 0.5,
+			arch_top + arch_r + leg_h), body_size)
+		var body_pts := _round_rect_pts(body, 7.5, 5)
+
+		# Hard comic drop shadow under the plate.
+		var shadow := PackedVector2Array()
+		for p: Vector2 in body_pts:
+			shadow.append(p + Vector2(3.0, 4.0))
+		draw_colored_polygon(shadow, Color(0.03, 0.03, 0.10, 0.65))
+
+		# Continuous U-shackle: left leg -> semicircular arch -> right leg, both
+		# legs buried 2 px in the body so there is zero air gap at the shoulder.
+		var arch_cy: float = arch_top + arch_r
+		var leg_y: float = body.position.y + 2.0
+		var shackle := PackedVector2Array()
+		shackle.append(Vector2(center.x - arch_r, leg_y))
+		shackle.append(Vector2(center.x - arch_r, arch_cy))
+		for i: int in range(1, 19):
+			var sa: float = PI + PI * (float(i) / 18.0)
+			shackle.append(Vector2(center.x, arch_cy)
+				+ Vector2(cos(sa), sin(sa)) * arch_r)
+		shackle.append(Vector2(center.x + arch_r, leg_y))
+		# Pass 1: bold ink outline, sealed at the leg ends so the shoulder never
+		# notches where the arch meets the plate.
+		draw_polyline(shackle, ink, 11.5, true)
+		draw_circle(Vector2(center.x - arch_r, leg_y), 5.75, ink)
+		draw_circle(Vector2(center.x + arch_r, leg_y), 5.75, ink)
+		# Pass 2: brushed steel core. Pass 3: polished specular on the upper-left.
+		draw_polyline(shackle, Color(0.86, 0.90, 0.98, 0.96), 6.4, true)
+		draw_arc(Vector2(center.x, arch_cy), arch_r, PI + 0.35, PI + 1.35, 10,
+			Color(1.0, 1.0, 1.0, 0.55), 2.2, true)
+
+		# Two-tone plate: warm silver face + darker machined lower band.
+		var steel: Color = Color(0.86, 0.90, 0.98, 0.98).lerp(
+			UiPalette.CREAM, 0.20)
+		draw_colored_polygon(body_pts, steel)
+		var band_top: float = body.position.y + body.size.y * 0.58
+		var band_rect := Rect2(body.position.x + 2.2, band_top,
+			body.size.x - 4.4, body.end.y - 2.6 - band_top)
+		draw_colored_polygon(_shade_band_pts(band_rect, 4.3, 6),
+			steel.darkened(0.34).lerp(ink, 0.20))
+
+		# Golden machined collar + hairline top gloss: the comic-arcade accent.
+		draw_rect(Rect2(body.position + Vector2(3.4, 2.8),
+			Vector2(body.size.x - 6.8, 3.4)), Color(1.0, 0.80, 0.22, 0.88))
+		draw_rect(Rect2(body.position + Vector2(3.2, 1.6),
+			Vector2(body.size.x - 6.4, 0.9)), Color(1.0, 1.0, 1.0, 0.20))
+
+		# Crisp closed comic ink outline around the rounded plate.
+		var closed := body_pts.duplicate()
+		closed.append(body_pts[0])
+		draw_polyline(closed, ink, 3.2, true)
+
+		# Machined keyhole: bright bevel rim behind an ink bore + flaring stem.
+		var bore := Vector2(center.x, body.position.y + body.size.y * 0.38)
+		var bore_r: float = 4.2
+		var stem := PackedVector2Array([
+			Vector2(bore.x - 1.7, bore.y + bore_r * 0.45),
+			Vector2(bore.x + 1.7, bore.y + bore_r * 0.45),
+			Vector2(bore.x + 3.4, bore.y + bore_r * 2.9),
+			Vector2(bore.x - 3.4, bore.y + bore_r * 2.9),
+		])
+		var bevel := PackedVector2Array()
+		for p: Vector2 in stem:
+			bevel.append(p + Vector2(0.0, 0.8))
+		draw_circle(bore + Vector2(0.0, 0.8), bore_r + 1.1,
+			Color(1.0, 1.0, 1.0, 0.28))
+		draw_colored_polygon(bevel, Color(1.0, 1.0, 1.0, 0.28))
+		draw_circle(bore, bore_r, ink)
+		draw_colored_polygon(stem, ink)
 
 
 func _ready() -> void:
@@ -234,11 +339,25 @@ func _fire_burst() -> void:
 	add_child(burst)
 	_live_burst = burst
 	_burst_count += 1
-	burst.finished.connect(_retire_burst.bind(burst))
+	# Both retirement paths resolve the burst by instance id instead of binding
+	# the node: `finished` and the safety timer race each other, and whichever
+	# lands second would otherwise hand a freed CPUParticles2D to a typed
+	# parameter ("Cannot convert" runtime error in ws2_ui_checks).
+	var burst_id: int = burst.get_instance_id()
+	burst.finished.connect(_retire_burst_by_id.bind(burst_id))
 	get_tree().create_timer(CONFETTI_SAFETY_SECONDS).timeout.connect(
-		_retire_burst.bind(burst))
+		_retire_burst_by_id.bind(burst_id))
 	burst.restart()
 	burst.emitting = true
+
+
+func _retire_burst_by_id(burst_id: int) -> void:
+	## Id-based retirement: a burst may already be gone when the other trigger
+	## fires, so resolve first and bail out on a freed/absent object.
+	var obj: Object = instance_from_id(burst_id)
+	if obj == null or not is_instance_valid(obj):
+		return
+	_retire_burst(obj as CPUParticles2D)
 
 
 func _retire_burst(burst: CPUParticles2D) -> void:

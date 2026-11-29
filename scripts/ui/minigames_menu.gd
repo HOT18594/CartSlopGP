@@ -19,6 +19,8 @@ const TrackDefs := preload("res://scripts/minigames/track_defs.gd")
 const Catalog := preload("res://scripts/vehicles/vehicle_catalog.gd")
 const UiPalette := preload("res://scripts/ui/ui_palette.gd")
 const VehicleSelect := preload("res://scripts/ui/vehicle_select.gd")
+const LivePreviewCapturer := preload("res://scripts/ui/live_preview_capturer.gd")
+const ArtBackdrop := preload("res://scripts/ui/art_backdrop.gd")
 
 const PLAY_MENU_SCENE: String = "res://scenes/ui/main_menu.tscn"
 const LOBBY_SCENE: String = "res://scenes/ui/lobby_menu.tscn"
@@ -161,6 +163,10 @@ class _AnimatedPreviewCanvas extends Control:
 				])
 				var tint := Color(1.0, 1.0, 1.0, lerpf(0.90, 1.0, _hover_t))
 				draw_polygon(pts, PackedColorArray([tint, tint, tint, tint]), uvs, texture)
+		elif title_font != null:
+			draw_string(title_font, Vector2(x0 + sk * 0.5, y0 + bh * 0.44),
+				"CAPTURING 3D MAP...", HORIZONTAL_ALIGNMENT_CENTER, bw, 15,
+				Color(0.68, 0.84, 1.0, 0.72))
 
 		# Clean dark slanted bottom title band (zero top/side color stripes!)
 		var rib_h: float = 46.0
@@ -335,6 +341,8 @@ func _ready() -> void:
 	else:
 		_show_games(false)
 	call_deferred("_enter")
+	if LivePreviewCapturer.needs_capture():
+		_start_live_preview_capture.call_deferred()
 	if OS.get_environment("CART_UI_MEASURE") == "1":
 		_report_layout.call_deferred()
 	if OS.get_environment("CART_MINIGAMES_SELFTEST") == "1":
@@ -581,7 +589,8 @@ func _build_ui() -> void:
 	header.add_child(_header_bots_box)
 
 	var bots_lbl := Label.new()
-	bots_lbl.text = "AI"
+	bots_lbl.name = "BotsLabel"
+	bots_lbl.text = "AI BOTS"
 	bots_lbl.theme_type_variation = &"TitleLabel"
 	bots_lbl.add_theme_font_size_override("font_size", 15)
 	bots_lbl.add_theme_color_override("font_color", UiPalette.YELLOW)
@@ -1003,15 +1012,15 @@ func _concise_track_desc(preset: Dictionary) -> String:
 	var tid: String = str(preset.get("id", ""))
 	match tid:
 		"stadium":
-			return "857m · 9m sky-bridge & stadium bowl"
+			return "2107m · 18m skywalk split & banked bowls"
 		"meadow":
-			return "889m · 9m cliff overlook & forest dirt"
+			return "2332m · 34m climb, waterfall bridge & gorge jump"
 		"canyon":
-			return "985m · 12m mesa skyway & stone arches"
+			return "2323m · 48m mesa climb, rock arch & steam train"
 		"dockyard":
-			return "888m · 7.5m crane deck & wet seawall"
+			return "2150m · cargo ship canyon, catwalk & drawbridge"
 		"glacier":
-			return "1049m · 13.5m summit jump & ice slides"
+			return "2381m · 56m summit, ice cavern & ski gondolas"
 	var lap_str: String = _lap_text(preset)
 	var tag_str: String = str(preset.get("tagline", preset.get("desc", ""))).strip_edges()
 	if lap_str != "" and tag_str != "":
@@ -1289,10 +1298,87 @@ func _preview_texture(id: String, file: String) -> Texture2D:
 	return _texture_at(PREVIEW_DIR + FALLBACK_PREVIEW)
 
 
+static var _fresh_tex_cache: Dictionary = {}
+
+
+func _start_live_preview_capture() -> void:
+	if not is_inside_tree():
+		return
+	var cap := LivePreviewCapturer.new()
+	cap.name = "LivePreviewCapturer"
+	add_child(cap)
+	cap.preview_ready.connect(_on_live_preview_ready)
+	cap.capture_finished.connect(_on_live_preview_finished)
+	cap.start_capture()
+
+
+func _on_live_preview_ready(map_id: String, tex: Texture2D) -> void:
+	if tex == null:
+		return
+	var art_path: String = ART_PREVIEW_DIR + "preview_" + map_id + ".png"
+	_fresh_tex_cache[art_path] = tex
+	ArtBackdrop.set_cached_texture(art_path, tex)
+	# Live-update matching Track card
+	for card: Button in _map_cards:
+		if is_instance_valid(card) and card.name == "MapCard_" + map_id:
+			for child: Node in card.get_children():
+				if child is _AnimatedPreviewCanvas:
+					(child as _AnimatedPreviewCanvas).texture = tex
+					(child as _AnimatedPreviewCanvas).queue_redraw()
+	# Live-update RACING mode card when its represented track finishes capturing
+	var cur_id: String = str(_current_map().get("id", "stadium"))
+	if map_id == cur_id or (cur_id == "" and map_id == "stadium"):
+		for g_i in _games.size():
+			if str(_games[g_i].get("id", "")) == GAME_RACING and g_i < _game_cards.size():
+				_games[g_i]["preview"] = tex
+				var gcard: Button = _game_cards[g_i]
+				if is_instance_valid(gcard):
+					for child: Node in gcard.get_children():
+						if child is _AnimatedPreviewCanvas:
+							(child as _AnimatedPreviewCanvas).texture = tex
+							(child as _AnimatedPreviewCanvas).queue_redraw()
+
+
+func _on_live_preview_finished() -> void:
+	if _page == PAGE_GAMES:
+		_set_background_slides(PackedStringArray(BACKGROUND_ART_GAMES))
+	elif _page == GAME_RACING:
+		_set_background_slides(_map_slide_pool())
+	# One in-place refresh: the slideshow keeps its plate/timer instead of
+	# snapping back, and the ArtBackdrop child is not reloaded separately.
+	if _background != null:
+		if _background.has_method("reload_preserving_state"):
+			_background.call("reload_preserving_state")
+		elif _background.has_method("force_reload"):
+			_background.call("force_reload")
+
+
 func _texture_at(path: String) -> Texture2D:
-	if path == "" or not ResourceLoader.exists(path):
+	if path == "":
 		return null
-	return load(path) as Texture2D
+	if _fresh_tex_cache.has(path):
+		return _fresh_tex_cache[path] as Texture2D
+	# While live 3D capture is pending for the 5 overhauled tracks, never flash
+	# stale pre-overhaul .ctex thumbnails!
+	if LivePreviewCapturer.needs_capture() and path.begins_with(ART_PREVIEW_DIR + "preview_"):
+		var mid: String = path.get_file().trim_prefix("preview_").trim_suffix(".png")
+		if LivePreviewCapturer.TARGET_IDS.has(mid) and not LivePreviewCapturer.is_id_ready(mid):
+			return null
+	if not OS.has_feature("standalone") and not OS.has_feature("template") \
+			and not OS.has_feature("web") and FileAccess.file_exists(path):
+		var abs_path: String = ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.new()
+			if img.load(abs_path) == OK and not img.is_empty():
+				var tex := ImageTexture.create_from_image(img)
+				_fresh_tex_cache[path] = tex
+				return tex
+	if not ResourceLoader.exists(path):
+		return null
+	var loaded: Texture2D = load(path) as Texture2D
+	if loaded != null:
+		_fresh_tex_cache[path] = loaded
+	return loaded
 
 
 # --------------------------------------------------------------------------

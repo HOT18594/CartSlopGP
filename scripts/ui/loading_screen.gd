@@ -60,6 +60,7 @@ const DESTINATION_PREVIEWS: Array[Array] = [
 	["sunset canyon", "preview_canyon.png"],
 	["canyon", "preview_canyon.png"],
 	["dockyard quay", "preview_dockyard.png"],
+	["shipyard", "preview_dockyard.png"],
 	["dockyard", "preview_dockyard.png"],
 	["glacier pass", "preview_glacier.png"],
 	["glacier", "preview_glacier.png"],
@@ -81,6 +82,7 @@ const TIPS: PackedStringArray = [
 	"TIP: Hit speed bumps at full boost for huge air.",
 	"TIP: Press R anytime to reset your cart onto the track.",
 	"TIP: Heavy rides resist knockback in arena brawls.",
+	"SMASH MYSTERY BOXES FOR COMEBACK ITEMS — PRESS E OR LB TO UNLEASH!",
 ]
 
 const BAR_SEGMENTS: int = 16
@@ -297,6 +299,31 @@ func _resolved_hint() -> String:
 	return ""
 
 
+static var _fresh_tex_cache: Dictionary = {}
+
+
+static func _load_fresh_texture(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if _fresh_tex_cache.has(path):
+		return _fresh_tex_cache[path] as Texture2D
+	if not OS.has_feature("standalone") and not OS.has_feature("template") \
+			and not OS.has_feature("web") and FileAccess.file_exists(path):
+		var abs_path: String = ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.new()
+			if img.load(abs_path) == OK and not img.is_empty():
+				var tex := ImageTexture.create_from_image(img)
+				_fresh_tex_cache[path] = tex
+				return tex
+	if ResourceLoader.exists(path):
+		var loaded: Texture2D = load(path) as Texture2D
+		if loaded != null:
+			_fresh_tex_cache[path] = loaded
+		return loaded
+	return null
+
+
 func _try_apply_destination_art(title: String, hint: String) -> bool:
 	# Check hint first (more specific arena map), then title (track or mode).
 	for candidate: String in [hint, title]:
@@ -308,11 +335,10 @@ func _try_apply_destination_art(title: String, hint: String) -> bool:
 			var file_name: String = str(pair[1])
 			if needle.contains(token):
 				var full_path: String = ART_DIR + file_name
-				if ResourceLoader.exists(full_path):
-					var tex: Texture2D = load(full_path) as Texture2D
-					if tex != null:
-						_art = tex
-						return true
+				var tex: Texture2D = _load_fresh_texture(full_path)
+				if tex != null:
+					_art = tex
+					return true
 	return false
 
 
@@ -327,7 +353,7 @@ func randomize_art() -> void:
 		next = (next + 1) % ART_PATHS.size()
 	_art_index = next
 	var path: String = ART_PATHS[next]
-	_art = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	_art = _load_fresh_texture(path)
 	queue_redraw()
 
 

@@ -25,6 +25,11 @@ touching anything.
   art, the second is a regenerable import cache that costs a long reimport if
   removed.
 
+## UI & Visual Design Standards (Non-Negotiable)
+
+- **NEVER draw a colored edge border / vertical accent stripe on the left side of cards, plates, banners, or panels.** That "2024 AI dashboard" left-stripe style is strictly forbidden everywhere in Cart Slop GP. Use clean unified dark-glass fills, crisp full-perimeter slanted borders (highlighting all 4 edges evenly on active/selected states), sharp typography, and clean negative space.
+- **Keep 3D vehicle models clean, sleek, and flush-mounted.** Never clutter vehicles with excessive bolted-on primitives ("scrapyard" look) or floating parts. Style native GLB materials first and keep any bolt-on upgrades minimal (1–3 iconic pieces) and embedded flush into measured GLB surfaces.
+
 ## Running things
 
 ```bash

@@ -717,10 +717,28 @@ func _apply_soft_disabled(_button: Button) -> void:
 	pass
 
 
+static var _fresh_tex_cache: Dictionary = {}
+
+
 func _texture_at(path: String) -> Texture2D:
-	if path == "" or not ResourceLoader.exists(path):
+	if path == "":
 		return null
-	return load(path) as Texture2D
+	if _fresh_tex_cache.has(path):
+		return _fresh_tex_cache[path] as Texture2D
+	if not OS.has_feature("standalone") and FileAccess.file_exists(path):
+		var abs_path: String = ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.new()
+			if img.load(abs_path) == OK and not img.is_empty():
+				var tex := ImageTexture.create_from_image(img)
+				_fresh_tex_cache[path] = tex
+				return tex
+	if not ResourceLoader.exists(path):
+		return null
+	var loaded: Texture2D = load(path) as Texture2D
+	if loaded != null:
+		_fresh_tex_cache[path] = loaded
+	return loaded
 
 
 func _first_texture(paths: Array[String]) -> Texture2D:

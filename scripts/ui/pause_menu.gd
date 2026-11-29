@@ -28,6 +28,10 @@ var _multiplayer: bool = false
 var _mode_hint: Label
 var _quit_armed: bool = false
 var _quit_ticket: int = 0
+## Q17: solo-only RESTART RACE action, inserted under RESUME at runtime. It stays
+## hidden unless the live scene is a real match scene, so the standalone pause
+## menu (and ui_layout_audit) never grows an unusable button.
+var _restart_button: Button
 ## WS5-07: the host dropped out of a live match. The match scene (and its local
 ## standings) is kept frozen behind this overlay; only MAIN MENU leaves.
 var _host_lost: bool = false
@@ -55,6 +59,7 @@ func _ready() -> void:
 	_title.get_parent().add_child(_mode_hint)
 	_title.get_parent().move_child(_mode_hint, _title.get_index() + 1)
 	_add_close_hint()
+	_build_restart_button()
 	hide()
 	_resume_button.pressed.connect(close)
 	_settings_button.pressed.connect(_on_settings_pressed)
@@ -102,6 +107,49 @@ func _add_close_hint() -> void:
 	_title.get_parent().add_child(hint)
 
 
+func _build_restart_button() -> void:
+	## Q17: same kit tile, height and width policy as SETTINGS, so it carries no
+	## legacy theme control and passes the UI layout audit when visible.
+	_restart_button = UiKit.tile("RESTART", UiPalette.CYAN, 58.0, 20)
+	_restart_button.name = "RestartButton"
+	_restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var action_list: Node = _resume_button.get_parent()
+	if action_list == null:
+		return
+	action_list.add_child(_restart_button)
+	action_list.move_child(_restart_button, _resume_button.get_index() + 1)
+	_restart_button.pressed.connect(_on_restart_pressed)
+	_restart_button.visible = false
+
+
+func _can_restart_current_scene() -> bool:
+	## Only a real match scene can be reloaded. The standalone pause_menu scene
+	## (ui_layout_audit) and menus never qualify.
+	if not is_inside_tree():
+		return false
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return false
+	var scene: Node = tree.current_scene
+	if scene == null:
+		return false
+	return Network.MATCH_SCENES.has(scene.scene_file_path)
+
+
+func _on_restart_pressed() -> void:
+	## Q17: solo RESTART RACE — reload the current match scene from scratch.
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.current_scene == null:
+		return
+	var path: String = tree.current_scene.scene_file_path
+	if path == "":
+		return
+	close()
+	SceneLoader.go_to(path, "RESTARTING...")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# WS5P3-14: a modal above this menu (the result card's confirm gate) owns
 	# ESC/START while it is open. Refuse every action, including open().
@@ -145,6 +193,10 @@ func open() -> void:
 	_title.text = "MENU" if _multiplayer else "PAUSED"
 	_resume_button.text = "BACK TO GAME" if _multiplayer else "RESUME"
 	_fit(_resume_button)
+	if _restart_button != null:
+		_restart_button.visible = not _multiplayer and not _host_lost \
+			and _can_restart_current_scene()
+		_fit(_restart_button)
 	_quit_ticket += 1
 	_reset_quit_button()
 	# WS5P3-06: the mode hint was dead code before. A normal multiplayer pause
@@ -156,8 +208,12 @@ func open() -> void:
 	get_tree().paused = not _multiplayer
 	CursorController.set_menu_mode(true)
 	UiAnim.modal_open($Center/Panel, get_node_or_null("Dim"))
-	UiAnim.stagger_slide([_resume_button, _settings_button, _quit_button],
-		Vector2(-24.0, 0.0), 0.045, 0.22)
+	var actions: Array[Control] = [_resume_button]
+	if _restart_button != null and _restart_button.visible:
+		actions.append(_restart_button)
+	actions.append(_settings_button)
+	actions.append(_quit_button)
+	UiAnim.stagger_slide(actions, Vector2(-24.0, 0.0), 0.045, 0.22)
 	MenuNav.refresh()
 	MenuNav.focus(_resume_button)
 
@@ -284,6 +340,8 @@ func _on_match_host_lost(reason: String) -> void:
 		open()
 	_title.text = "HOST DISCONNECTED"
 	_resume_button.visible = false
+	if _restart_button != null:
+		_restart_button.visible = false
 	_quit_button.text = "MAIN MENU"
 	_fit(_quit_button)
 	_mode_hint.add_theme_color_override("font_color", UiPalette.RED)

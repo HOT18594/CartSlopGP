@@ -32,6 +32,7 @@
   --dim: #6d7893;
   --cyan: #45b6f0;
   --cyan-soft: rgba(69, 182, 240, 0.14);
+  --lime: #dcff26;
   --yellow: #ffd22e;
   --yellow-deep: #e0a400;
   --red: #f2545b;
@@ -522,6 +523,59 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .feature p { color: var(--muted); font-size: 15px; }
 
+/* ---------------------------------------------------------------- showcase */
+.showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.showcase-card {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--line);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.showcase-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--lime);
+}
+/* The shared .js .reveal.is-visible rule zeroes transforms; keep the lift. */
+.js .showcase-card.is-visible:hover { transform: translateY(-4px); }
+.showcase-media {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #070a14;
+  border-bottom: 1px solid var(--line);
+}
+.showcase-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+.showcase-card:hover .showcase-media img { transform: scale(1.03); }
+/* The 8-vehicle contact sheet carries labels to its edges: contain, never crop. */
+.showcase-card--contain .showcase-media img {
+  object-fit: contain;
+  background: #0a0d1a;
+}
+.showcase-body { padding: 18px 22px 22px; }
+.showcase-body .panel-tag { margin-bottom: 14px; }
+.showcase-body h3 {
+  font-family: var(--body);
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--cream);
+  letter-spacing: 0.01em;
+}
+.showcase-body p:last-child {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
 /* ---------------------------------------------------------------- modes */
 .mode-list { display: grid; gap: 12px; }
 .mode {
@@ -530,17 +584,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   grid-template-columns: minmax(200px, 300px) 1fr;
   gap: 24px;
   align-items: center;
-  padding: 22px 26px 22px 30px;
+  padding: 22px 26px;
   background: linear-gradient(90deg, rgba(18, 24, 52, 0.9), rgba(10, 13, 30, 0.55));
   border: 1px solid var(--line);
   transition: transform 0.18s ease, border-color 0.18s ease;
-}
-.mode::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 5px;
-  background: var(--mode, var(--cyan));
 }
 .mode::after {
   content: "";
@@ -552,7 +599,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   opacity: 0.35;
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
-.mode:hover { transform: translateX(6px); border-color: var(--line-strong); }
+.mode:hover { transform: translateX(6px); border-color: var(--mode, var(--line-strong)); }
 .mode:hover::after { transform: translateY(-50%) scaleX(1); opacity: 1; }
 .mode h3 {
   display: flex;
@@ -808,7 +855,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   .hero-inner { padding-top: 88px; margin-left: auto; }
   .hero-stats { gap: 22px; }
   .highlight-grid { grid-template-columns: 1fr; }
-  .mode { grid-template-columns: 1fr; gap: 8px; padding: 20px 22px 20px 26px; }
+  .showcase-grid { grid-template-columns: 1fr; }
+  .mode { grid-template-columns: 1fr; gap: 8px; padding: 20px 22px; }
   .mode::after { display: none; }
 }
 
@@ -820,4 +868,5 @@ ul { margin: 0; padding: 0; list-style: none; }
   .hero-actions .btn { flex: 1 1 100%; }
   .footer-nav { margin-left: 0; }
   .panel { padding: 22px 20px 24px; }
+  .showcase-body { padding: 16px 18px 20px; }
 }

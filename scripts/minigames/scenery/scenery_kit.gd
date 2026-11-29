@@ -60,8 +60,29 @@ static func build_blended_ground(min_xz: Vector2, max_xz: Vector2,
 	return mesh_from(verts, cols, indices, false)
 
 
-## Opaque vertex-coloured surface shared by every merged structure.
+## Fresh opaque vertex-coloured material for one merged structure.
+##
+## This deliberately allocates: callers routinely customise the result in place
+## (`.shading_mode`, `.roughness`, `.metallic`, `.emission_*`, `.albedo_color`),
+## so handing out a shared instance would let one prop's tweak bleed onto every
+## other prop that was built before it. Read-only consumers use
+## `shared_vertex_material()` instead.
 static func vertex_material() -> StandardMaterial3D:
+	return _configured_vertex_material()
+
+
+## Module-level cached vertex-coloured material for read-only consumers such as
+## `PropBatch.flush_to()`, which only assign it to `material_override`. Callers
+## that mutate the material must use `vertex_material()` so they get their own.
+static var _vertex_material: StandardMaterial3D = null
+
+static func shared_vertex_material() -> StandardMaterial3D:
+	if _vertex_material == null:
+		_vertex_material = _configured_vertex_material()
+	return _vertex_material
+
+
+static func _configured_vertex_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color.WHITE
@@ -72,14 +93,22 @@ static func vertex_material() -> StandardMaterial3D:
 	return mat
 
 
-## Material for MultiMeshes that carry a per-instance tint.
+## Material for MultiMeshes that carry a per-instance tint. Cached per roughness
+## because every caller passes one of a handful of fixed values.
+static var _instance_materials: Dictionary = {}
+
 static func instance_material(roughness: float = 0.95) -> StandardMaterial3D:
+	var key: int = int(round(clampf(roughness, 0.0, 1.0) * 100.0))
+	var cached: Variant = _instance_materials.get(key, null)
+	if cached is StandardMaterial3D:
+		return cached as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color.WHITE
-	mat.roughness = roughness
+	mat.roughness = float(key) / 100.0
 	mat.metallic = 0.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_instance_materials[key] = mat
 	return mat
 
 

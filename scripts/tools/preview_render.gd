@@ -76,34 +76,37 @@ const FALLBACK_KERB := Color("c23a2c")
 ## Bespoke sky/sun/fog presets for all 18 map & mode preview targets.
 const ENVIRONMENTS: Dictionary = {
 	"stadium": {
-		"sky_top": Color("3c95d6"), "sky_horizon": Color("d3eef8"),
-		"sun_color": Color("fff6e5"), "sun_energy": 1.18,
+		"sky_top": Color("1f84e0"), "sky_horizon": Color("b8e6ff"),
+		"sun_color": Color("fff6e0"), "sun_energy": 1.28,
 		"sun_rot": Vector3(-52.0, -34.0, 0.0),
-		"fog_color": Color("cfe8d8"), "fog_density": 0.00042,
+		"fog_color": Color("cde9f8"), "fog_density": 0.00055,
 	},
 	"meadow": {
-		"sky_top": Color("3298c9"), "sky_horizon": Color("d5f1e2"),
-		"sun_color": Color("fff4d9"), "sun_energy": 1.22,
-		"sun_rot": Vector3(-48.0, -42.0, 0.0),
-		"fog_color": Color("cdebd9"), "fog_density": 0.00050,
+		"sky_top": Color("7ea4bd"), "sky_horizon": Color("f2e6cf"),
+		"sun_color": Color("ffe8be"), "sun_energy": 1.24,
+		"sun_rot": Vector3(-36.0, 142.0, 0.0),
+		"fog_color": Color("d8dfd6"), "fog_density": 0.00042,
 	},
 	"canyon": {
-		"sky_top": Color("d96b38"), "sky_horizon": Color("ffd296"),
-		"sun_color": Color("ffd494"), "sun_energy": 1.28,
-		"sun_rot": Vector3(-38.0, -54.0, 0.0),
-		"fog_color": Color("f6c28b"), "fog_density": 0.00082,
+		"sky_top": Color("3c4f8a"), "sky_horizon": Color("ffab66"),
+		"sun_color": Color("ffcf8a"), "sun_energy": 1.18, "ambient": 0.48,
+		"ambient_color": Color("e8b896"),
+		"sun_rot": Vector3(-42.0, -48.0, 0.0),
+		"fog_color": Color("f0b47c"), "fog_density": 0.00038,
 	},
 	"dockyard": {
-		"sky_top": Color("3a82b8"), "sky_horizon": Color("cde1eb"),
-		"sun_color": Color("fff5e8"), "sun_energy": 1.18,
-		"sun_rot": Vector3(-50.0, -28.0, 0.0),
-		"fog_color": Color("c2d7e2"), "fog_density": 0.00072,
+		"sky_top": Color("2484db"), "sky_horizon": Color("bee8fc"),
+		"sun_color": Color("fff2d6"), "sun_energy": 1.12, "ambient": 0.46,
+		"ambient_color": Color("b6d8f2"),
+		"sun_rot": Vector3(-52.0, -36.0, 0.0),
+		"fog_color": Color("b8e2f5"), "fog_density": 0.00038,
 	},
 	"glacier": {
-		"sky_top": Color("4592cf"), "sky_horizon": Color("e5f3fc"),
-		"sun_color": Color("f2f8ff"), "sun_energy": 1.16,
-		"sun_rot": Vector3(-49.0, -36.0, 0.0),
-		"fog_color": Color("dbeaf4"), "fog_density": 0.00095,
+		"sky_top": Color("16366e"), "sky_horizon": Color("7ab8e8"),
+		"sun_color": Color("edf6ff"), "sun_energy": 1.12, "ambient": 0.50,
+		"ambient_color": Color("9ec8ee"),
+		"sun_rot": Vector3(-48.0, -34.0, 0.0),
+		"fog_color": Color("8cc2e8"), "fog_density": 0.00036,
 	},
 	"cargo_rush": {
 		"sky_top": Color("2f85c4"), "sky_horizon": Color("d2ebf7"),
@@ -187,11 +190,36 @@ const ENVIRONMENTS: Dictionary = {
 }
 
 const MAP_VIEWS: Dictionary = {
-	"stadium": {"pad": 13.0, "pitch_deg": 33.0},
-	"meadow": {"pad": 14.0, "pitch_deg": 34.0, "start_fraction": 0.28},
-	"canyon": {"pad": 15.0, "pitch_deg": 34.0},
-	"dockyard": {"pad": 15.0, "pitch_deg": 33.0, "view_side": -1.0},
-	"glacier": {"pad": 16.0, "pitch_deg": 34.0},
+	"stadium": {
+		"pad": 15.0, "pitch_deg": 28.0, "start_fraction": 0.06,
+		"birds_eye": Vector3(172.0, 92.0, 206.0),
+		"birds_target": Vector3(-4.0, 12.0, -14.0),
+		"birds_fov": 46.0,
+	},
+	"meadow": {
+		"pad": 16.0, "pitch_deg": 28.0, "start_fraction": 0.89,
+		"birds_eye": Vector3(-378.0, 76.0, 265.0),
+		"birds_target": Vector3(-195.0, 14.0, 88.0),
+		"birds_fov": 48.0,
+	},
+	"canyon": {
+		"pad": 15.0, "pitch_deg": 32.0,
+		"birds_eye": Vector3(-245.0, 88.0, 265.0),
+		"birds_target": Vector3(-55.0, 22.0, -45.0),
+		"birds_fov": 48.0,
+	},
+	"dockyard": {
+		"pad": 15.0, "pitch_deg": 33.0, "view_side": -1.0,
+		"birds_eye": Vector3(-68.0, 82.0, 315.0),
+		"birds_target": Vector3(145.0, 14.0, -35.0),
+		"birds_fov": 48.0,
+	},
+	"glacier": {
+		"pad": 16.0, "pitch_deg": 32.0,
+		"birds_eye": Vector3(-235.0, 108.0, 285.0),
+		"birds_target": Vector3(-20.0, 32.0, -95.0),
+		"birds_fov": 48.0,
+	},
 	"sandbox": {"pad": 10.0, "pitch_deg": 30.0, "yaw_deg": 40.0},
 	"cargo_rush": {"pad": 6.0, "pitch_deg": 34.0, "yaw_deg": 32.0},
 	"harbour": {"pad": 6.0, "pitch_deg": 33.0, "yaw_deg": 34.0},
@@ -855,16 +883,11 @@ func _install_lighting(stage: Node3D, preset: Dictionary) -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 0.90
 	environment.tonemap_white = 1.35
-	environment.fog_enabled = true
-	environment.fog_light_color = fog_col
-	environment.fog_light_energy = 0.85
-	environment.fog_density = fog_dens * 0.14
-	environment.fog_sky_affect = 0.12
-	environment.fog_aerial_perspective = 0.08
+	environment.fog_enabled = false
 	environment.adjustment_enabled = true
-	environment.adjustment_brightness = 0.98
-	environment.adjustment_contrast = 1.10
-	environment.adjustment_saturation = 1.20
+	environment.adjustment_brightness = 1.00
+	environment.adjustment_contrast = 1.12
+	environment.adjustment_saturation = 1.24
 	var world := WorldEnvironment.new()
 	world.name = "PreviewEnvironment"
 	world.environment = environment
@@ -917,7 +940,11 @@ func _framing_for(target_kind: String, preset: Dictionary, stage: Node3D,
 			points = (stored as RefCounted).get("points") as PackedVector3Array
 	var framing: Dictionary = _expand_framing(points, pad)
 	framing["pitch_deg"] = pitch_deg
-	if not points.is_empty():
+	if view_spec.has("birds_eye") and view_spec.has("birds_target"):
+		framing["eye"] = view_spec["birds_eye"] as Vector3
+		framing["target"] = view_spec["birds_target"] as Vector3
+		framing["fov"] = float(view_spec.get("birds_fov", 48.0))
+	elif not points.is_empty():
 		var start_fraction: float = float(view_spec.get("start_fraction", 0.12))
 		var start_index: int = mini(int(points.size() * start_fraction), points.size() - 2)
 		var start: Vector3 = points[start_index]
@@ -963,7 +990,7 @@ func _install_camera(stage: Node3D, framing: Dictionary) -> Camera3D:
 	camera.far = 6000.0
 	stage.add_child(camera)
 	if framing.has("eye") and framing.has("target"):
-		camera.fov = 52.0
+		camera.fov = float(framing.get("fov", 52.0))
 		camera.look_at_from_position(framing["eye"] as Vector3,
 			framing["target"] as Vector3, Vector3.UP)
 		camera.current = true

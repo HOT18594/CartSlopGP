@@ -21,6 +21,8 @@ const CheckerFlag := preload("res://scripts/ui/checker_flag.gd")
 const DripLabel := preload("res://scripts/ui/drip_label.gd")
 const MinigamesMenu := preload("res://scripts/ui/minigames_menu.gd")
 const VehicleSelect := preload("res://scripts/ui/vehicle_select.gd")
+const LivePreviewCapturer := preload("res://scripts/ui/live_preview_capturer.gd")
+const ArtBackdrop := preload("res://scripts/ui/art_backdrop.gd")
 
 const TITLE_FONT: Font = preload("res://assets/ui/fonts/LuckiestGuy-Regular.ttf")
 const BODY_FONT: Font = preload("res://assets/ui/fonts/Fredoka-Bold.ttf")
@@ -205,14 +207,102 @@ class _SimHeroTile extends Button:
 			queue_redraw()
 
 	func _draw_lock(center: Vector2, col: Color) -> void:
-		## Crisp vector padlock: shackle arc + body plate + keyhole. No assets.
-		draw_arc(center + Vector2(0.0, -4.5), 7.0, PI, TAU, 16, col, 3.2, true)
-		var body := Rect2(center + Vector2(-9.0, -2.5), Vector2(18.0, 14.0))
-		draw_rect(body, col, true)
-		draw_rect(body, UiPalette.INK, false, 1.8)
-		draw_circle(center + Vector2(0.0, 3.0), 1.9, UiPalette.INK)
-		draw_rect(Rect2(center + Vector2(-0.9, 3.5), Vector2(1.8, 4.5)),
-			UiPalette.INK, true)
+		## Studio-grade comic padlock: one continuous U-shackle whose legs stay
+		## buried inside the plate (zero air gap), a rounded two-tone steel body
+		## and a machined tapered keyhole. Pure vector, no binary assets.
+		var ink: Color = UiPalette.INK
+		var body := Rect2(center + Vector2(-10.0, -4.0), Vector2(20.0, 15.0))
+		var cr: float = 3.5 # ~20 % of the body width: chunky comic corner.
+		# Rounded body silhouette: 5 samples per corner, clockwise from top-right.
+		var corner_centers: Array[Vector2] = [
+			Vector2(body.end.x - cr, body.position.y + cr),
+			Vector2(body.end.x - cr, body.end.y - cr),
+			Vector2(body.position.x + cr, body.end.y - cr),
+			Vector2(body.position.x + cr, body.position.y + cr),
+		]
+		var body_pts := PackedVector2Array()
+		for ci: int in range(4):
+			var cc: Vector2 = corner_centers[ci]
+			var ca0: float = -PI * 0.5 + PI * 0.5 * float(ci)
+			for i: int in range(5):
+				var ca: float = ca0 + (PI * 0.5) * (float(i) / 4.0)
+				body_pts.append(cc + Vector2(cos(ca), sin(ca)) * cr)
+
+		# Hard comic drop shadow under the plate.
+		var shadow := PackedVector2Array()
+		for p: Vector2 in body_pts:
+			shadow.append(p + Vector2(1.5, 2.0))
+		draw_colored_polygon(shadow, Color(0.03, 0.03, 0.10, 0.65))
+
+		# Continuous U-shackle: left leg -> semicircular arch -> right leg, both
+		# legs ending 1.5 px inside the body so ink and steel never show a gap.
+		var arch_r: float = 5.8
+		var arch_cy: float = center.y - 10.5 + arch_r
+		var leg_y: float = body.position.y + 1.5
+		var shackle := PackedVector2Array()
+		shackle.append(Vector2(center.x - arch_r, leg_y))
+		shackle.append(Vector2(center.x - arch_r, arch_cy))
+		for i: int in range(1, 19):
+			var sa: float = PI + PI * (float(i) / 18.0)
+			shackle.append(Vector2(center.x, arch_cy)
+				+ Vector2(cos(sa), sin(sa)) * arch_r)
+		shackle.append(Vector2(center.x + arch_r, leg_y))
+		# Pass 1: bold ink outline, sealed at the leg ends so the shoulder never
+		# notches where the arch meets the plate.
+		draw_polyline(shackle, ink, 5.4, true)
+		draw_circle(Vector2(center.x - arch_r, leg_y), 2.7, ink)
+		draw_circle(Vector2(center.x + arch_r, leg_y), 2.7, ink)
+		# Pass 2: brushed metallic core, then a specular wedge on the upper-left.
+		draw_polyline(shackle, Color(0.86, 0.90, 0.98, 0.96), 2.8, true)
+		draw_arc(Vector2(center.x, arch_cy), arch_r, PI + 0.35, PI + 1.35, 8,
+			Color(1.0, 1.0, 1.0, 0.55), 1.1, true)
+
+		# Warm brushed-steel plate with a darker machined lower band.
+		draw_colored_polygon(body_pts, col)
+		var band_top: float = body.position.y + body.size.y * 0.58
+		var b_rect := Rect2(body.position.x + 1.2, band_top,
+			body.size.x - 2.4, body.end.y - 1.2 - band_top)
+		var band_r: float = 2.3
+		var band := PackedVector2Array([b_rect.position,
+			Vector2(b_rect.end.x, b_rect.position.y)])
+		var brc: Vector2 = Vector2(b_rect.end.x - band_r, b_rect.end.y - band_r)
+		var blc: Vector2 = Vector2(b_rect.position.x + band_r, b_rect.end.y - band_r)
+		for i: int in range(7):
+			var ba: float = (PI * 0.5) * (float(i) / 6.0)
+			band.append(brc + Vector2(cos(ba), sin(ba)) * band_r)
+		for i: int in range(1, 7):
+			var bb: float = PI * 0.5 + (PI * 0.5) * (float(i) / 6.0)
+			band.append(blc + Vector2(cos(bb), sin(bb)) * band_r)
+		draw_colored_polygon(band, col.darkened(0.36).lerp(ink, 0.16))
+
+		# Golden machined collar + hairline top gloss: the comic-arcade accent.
+		draw_rect(Rect2(body.position + Vector2(1.8, 1.5),
+			Vector2(body.size.x - 3.6, 1.8)), Color(1.0, 0.80, 0.22, 0.75))
+		draw_rect(Rect2(body.position + Vector2(1.8, 1.5),
+			Vector2(body.size.x - 3.6, 0.7)), Color(1.0, 1.0, 1.0, 0.22))
+
+		# Crisp closed ink outline around the rounded plate.
+		var closed := body_pts.duplicate()
+		closed.append(body_pts[0])
+		draw_polyline(closed, ink, 2.2, true)
+
+		# Machined keyhole: bright bevel rim, ink bore + downward-flaring stem.
+		var bore := Vector2(center.x, body.position.y + body.size.y * 0.36)
+		var bore_r: float = 2.0
+		var stem := PackedVector2Array([
+			Vector2(bore.x - 0.8, bore.y + bore_r * 0.45),
+			Vector2(bore.x + 0.8, bore.y + bore_r * 0.45),
+			Vector2(bore.x + 1.9, body.end.y - 3.4),
+			Vector2(bore.x - 1.9, body.end.y - 3.4),
+		])
+		var bevel := PackedVector2Array()
+		for p: Vector2 in stem:
+			bevel.append(p + Vector2(0.0, 0.8))
+		draw_circle(bore + Vector2(0.0, 0.8), bore_r + 0.6,
+			Color(1.0, 1.0, 1.0, 0.28))
+		draw_colored_polygon(bevel, Color(1.0, 1.0, 1.0, 0.28))
+		draw_circle(bore, bore_r, ink)
+		draw_colored_polygon(stem, ink)
 
 	func _draw() -> void:
 		var w: float = size.x
@@ -683,6 +773,8 @@ func _ready() -> void:
 
 		UpdateChecker.check_for_updates()
 	call_deferred("_enter")
+	if LivePreviewCapturer.needs_capture():
+		_start_live_preview_capture.call_deferred()
 
 
 func _build_hub_ui() -> void:
@@ -893,8 +985,7 @@ func _build_hub_ui() -> void:
 		tile.mode_name = str(mode["name"])
 		tile.accent_color = mode["accent"] as Color
 		var thumb_path: String = ART_DIR + str(mode["thumb"])
-		if ResourceLoader.exists(thumb_path):
-			tile.preview_tex = load(thumb_path) as Texture2D
+		tile.preview_tex = ArtBackdrop._load_fresh_texture(thumb_path)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		tile.set_meta("sfx_confirm", true)
@@ -936,6 +1027,34 @@ func _configure_background_slides() -> void:
 	## animation stays entirely inside the tiles.
 	if _background != null and _background.has_method("set_slide_pool"):
 		_background.call("set_slide_pool", PackedStringArray(BACKGROUND_ART))
+
+
+func _start_live_preview_capture() -> void:
+	if not is_inside_tree():
+		return
+	var cap := LivePreviewCapturer.new()
+	cap.name = "MainMenuLivePreviewCapturer"
+	add_child(cap)
+	cap.preview_ready.connect(_on_live_preview_ready)
+	cap.capture_finished.connect(_on_live_capture_finished)
+	cap.start_capture()
+
+
+func _on_live_preview_ready(map_id: String, tex: Texture2D) -> void:
+	if map_id == "stadium" and tex != null:
+		for tile in _dock_tiles:
+			if is_instance_valid(tile) and tile.mode_id == "racing":
+				tile.preview_tex = tex
+				tile.queue_redraw()
+
+
+func _on_live_capture_finished() -> void:
+	## Refresh the pool in place: the autonomous slideshow keeps its current
+	## plate, beat timer and crossfade instead of snapping back to slide 0.
+	if _background != null and _background.has_method("reload_preserving_state"):
+		_background.call("reload_preserving_state")
+	elif _background != null and _background.has_method("force_reload"):
+		_background.call("force_reload")
 
 
 func _word_label(text_val: String, fsz: int, col: Color, rot: float) -> Label:

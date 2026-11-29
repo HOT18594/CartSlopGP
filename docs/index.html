@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cart Slop GP — Arcade Kart Racing &amp; 8-Player Party Mayhem</title>
-<meta name="description" content="Cart Slop GP v0.8.7: comic-arcade kart racing and 8-player party mayhem across 5 living circuits and 9 arenas. Windows, macOS, Linux and Web.">
+<meta name="description" content="Cart Slop GP v0.8.8: comic-arcade kart racing across 5 banked ribbon circuits, a Mystery Box 5-ability item system, a ZZZ horizontal-scroll Garage with custom portraits, and 8 overhauled comic-ink vehicles. Windows, macOS, Linux and Web.">
 <meta name="theme-color" content="#0a0d1a">
 <meta name="color-scheme" content="dark">
 <meta name="author" content="Cart Slop GP">
@@ -24,17 +24,17 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Cart Slop GP">
 <meta property="og:title" content="Cart Slop GP — Arcade Kart Racing &amp; 8-Player Party Mayhem">
-<meta property="og:description" content="Hop-drift a twin-thruster shopping cart across 5 living circuits, brawl in 9 party arenas, and race 8 players on LAN or online. v0.8.7 is out.">
+<meta property="og:description" content="Hop-drift a twin-thruster shopping cart across 5 rebuilt banked ribbon circuits, roll Mystery Box 5-ability items, customise in a ZZZ horizontal-scroll Garage with custom portraits, and race 8 overhauled comic-ink vehicles. v0.8.8 is out.">
 <meta property="og:url" content="https://hot18594.github.io/CartSlopGP/">
 <meta property="og:image" content="https://hot18594.github.io/CartSlopGP/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Cart Slop GP — an arcade shopping-cart racer, v0.8.7">
+<meta property="og:image:alt" content="Cart Slop GP v0.8.8 — banked ribbon circuits, Mystery Box items, the ZZZ Garage and 8 comic-ink vehicles">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Cart Slop GP — Arcade Kart Racing &amp; 8-Player Party Mayhem">
-<meta name="twitter:description" content="5 living circuits. 9 party arenas. 8 players. v0.8.7: LAN races now join direct at 6-7 ms, one authoritative leaderboard, and 5x faster loads.">
+<meta name="twitter:description" content="5 banked ribbon circuits. 9 party arenas. 8 players. v0.8.8: Mystery Box 5-ability items, a ZZZ horizontal-scroll Garage with custom portraits, and 8 overhauled comic-ink vehicles.">
 <meta name="twitter:image" content="https://hot18594.github.io/CartSlopGP/assets/og-image.png">
-<meta name="twitter:image:alt" content="Cart Slop GP — an arcade shopping-cart racer, v0.8.7">
+<meta name="twitter:image:alt" content="Cart Slop GP v0.8.8 — banked ribbon circuits, Mystery Box items, the ZZZ Garage and 8 comic-ink vehicles">
 
 <link rel="preload" href="assets/fonts/LuckiestGuy-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/fonts/Fredoka-Medium.ttf" as="font" type="font/ttf" crossorigin>
@@ -58,11 +58,12 @@
     </button>
     <nav class="site-nav" id="site-nav" aria-label="Primary">
       <a href="#highlights">What's new</a>
+      <a href="#showcase">Showcase</a>
       <a href="#features">Features</a>
       <a href="#modes">Modes</a>
       <a href="#multiplayer">Multiplayer</a>
       <a href="#download">Download</a>
-      <a class="nav-cta" href="https://github.com/HOT18594/CartSlopGP/releases/latest" rel="noopener">Get 0.8.7</a>
+      <a class="nav-cta" href="https://github.com/HOT18594/CartSlopGP/releases/latest" rel="noopener">Get 0.8.8</a>
     </nav>
   </div>
 </header>
@@ -78,74 +79,146 @@
   </div>
   <div class="hero-shade" aria-hidden="true"></div>
   <div class="shell hero-inner">
-    <p class="eyebrow"><span class="eyebrow-chip">v0.8.7</span> <span class="eyebrow-text">THE LAN LATENCY &amp; LEADERBOARD UPDATE</span></p>
+    <p class="eyebrow"><span class="eyebrow-chip">v0.8.8</span> <span class="eyebrow-text">MYSTERY BOXES, ZZZ GARAGE &amp; 5 BANKED CIRCUITS</span></p>
     <h1 class="display" id="hero-title">CART SLOP <span class="accent">GP</span></h1>
-    <p class="hero-tagline">High-energy comic-arcade kart racing and <strong>8-player party mayhem</strong>. Hop-drift a twin-thruster shopping cart through five living circuits, then brawl across nine 3D arenas in Knockout, Blast Tag and Deliver.</p>
+    <p class="hero-tagline">High-energy comic-arcade kart racing and <strong>8-player party mayhem</strong>. Chain Mystery Box chaos across <strong>5 rebuilt banked circuits</strong>, kit out your ride in the new showroom Garage, then brawl across <strong>9 party arenas</strong> in Knockout, Blast Tag and Deliver.</p>
     <div class="hero-actions">
-      <a class="btn btn-primary" href="https://github.com/HOT18594/CartSlopGP/releases/latest" rel="noopener">Download v0.8.7</a>
+      <a class="btn btn-primary" href="https://github.com/HOT18594/CartSlopGP/releases/latest" rel="noopener">Download v0.8.8</a>
       <a class="btn btn-ghost" href="#download">All platforms &amp; Web</a>
     </div>
     <ul class="hero-stats" aria-label="Game at a glance">
       <li><strong>8</strong><span>players</span></li>
+      <li><strong>8</strong><span>vehicles</span></li>
       <li><strong>5</strong><span>circuits</span></li>
       <li><strong>9</strong><span>arenas</span></li>
-      <li><strong>4</strong><span>platforms</span></li>
     </ul>
   </div>
 </section>
 
 <div class="ticker" aria-hidden="true">
   <div class="ticker-track">
-    <span>DIRECT-LAN JOINS · 6–7&nbsp;MS</span><i></i>
-    <span>ONE AUTHORITATIVE LEADERBOARD</span><i></i>
-    <span>UP TO 5× FASTER RACE LOADS</span><i></i>
-    <span>100% BLACK-SLANTED UI</span><i></i>
-    <span>8-PLAYER ONLINE &amp; LAN</span><i></i>
-    <span>DIRECT-LAN JOINS · 6–7&nbsp;MS</span><i></i>
-    <span>ONE AUTHORITATIVE LEADERBOARD</span><i></i>
-    <span>UP TO 5× FASTER RACE LOADS</span><i></i>
-    <span>100% BLACK-SLANTED UI</span><i></i>
-    <span>8-PLAYER ONLINE &amp; LAN</span><i></i>
+    <span>MYSTERY BOXES · 5 ITEMS · 3–8P SYNCED</span><i></i>
+    <span>ZZZ HORIZONTAL-SCROLL GARAGE</span><i></i>
+    <span>5 REBUILT BANKED RIBBON CIRCUITS</span><i></i>
+    <span>8 COMIC-INK OVERHAULED VEHICLES</span><i></i>
+    <span>4× FASTER WATER &amp; -100+ DRAWS</span><i></i>
+    <span>MYSTERY BOXES · 5 ITEMS · 3–8P SYNCED</span><i></i>
+    <span>ZZZ HORIZONTAL-SCROLL GARAGE</span><i></i>
+    <span>5 REBUILT BANKED RIBBON CIRCUITS</span><i></i>
+    <span>8 COMIC-INK OVERHAULED VEHICLES</span><i></i>
+    <span>4× FASTER WATER &amp; -100+ DRAWS</span><i></i>
   </div>
 </div>
 
 <section class="section" id="highlights" aria-labelledby="highlights-title">
   <div class="shell">
     <header class="section-head reveal">
-      <p class="kicker">PATCH NOTES · 2026-11-25</p>
-      <h2 class="display" id="highlights-title">WHAT'S NEW IN <span class="accent">0.8.7</span></h2>
-      <p class="section-lede">A multiplayer-correctness, latency and load-time release. Same karts, same chaos — sharper under the hood and behind the wheel.</p>
+      <p class="kicker">PATCH NOTES · 2026-11-29</p>
+      <h2 class="display" id="highlights-title">WHAT'S NEW IN <span class="accent">0.8.8</span></h2>
+      <p class="section-lede">Mystery Box items, a full Garage rebuild and five circuits re-laid as banked ribbons — plus a fleet-wide comic-ink pass and a heavy performance sweep.</p>
     </header>
     <div class="highlight-grid">
       <article class="panel reveal">
-        <p class="panel-tag">LATENCY</p>
-        <h3>LAN races join direct</h3>
-        <p class="panel-metric">50–70&nbsp;ms → <span class="good">6–7&nbsp;ms</span></p>
-        <p>Same-network players now try a direct ENet link before the relay. Behind the Pi's relay the round trip still dropped to ~27–34&nbsp;ms, and TCP_NODELAY + keep-alive removed the hidden stalls.</p>
+        <p class="panel-tag">MYSTERY BOXES</p>
+        <h3>5-ability comeback items</h3>
+        <p class="panel-metric">Ultra Boost · Seeker · Trap</p>
+        <p>Glowing 3D Mystery Box rows line every circuit, host-relayed and synced for 3–8 players. A slanted dark-glass Item HUD shows the roll, and <strong>! INCOMING SEEKER !</strong> warnings land before the hit does.</p>
       </article>
       <article class="panel reveal">
-        <p class="panel-tag">FAIRNESS</p>
-        <h3>One leaderboard for everyone</h3>
-        <p class="panel-metric">Host-authoritative <span class="good">standings</span></p>
-        <p>The host builds a single revisioned standings snapshot every client accepts in order. Finish times are RTT-compensated and ties break deterministically, so close racing ends identically on every screen.</p>
+        <p class="panel-tag">GARAGE OVERHAUL</p>
+        <h3>ZZZ horizontal-scroll showroom</h3>
+        <p class="panel-metric">8 <span class="good">custom portraits</span></p>
+        <p>An unobstructed 3D pit-bay stage on the left, a horizontally-even slanted parallelogram portrait wall on the right, fast bespoke select animations and a revamped Specs &amp; Tune page.</p>
       </article>
       <article class="panel reveal">
-        <p class="panel-tag">PERFORMANCE</p>
-        <h3>Up to 5× faster race loads</h3>
-        <p class="panel-metric">Stadium <span class="good">10.8s → 2.8s</span></p>
-        <p>A bucketed centreline index makes nearest-point queries 13.5× faster, with a permanent spline-index audit proving the fast answer matches a brute-force scan on every map.</p>
+        <p class="panel-tag">RIBBON CIRCUITS</p>
+        <h3>All 5 tracks rebuilt from scratch</h3>
+        <p class="panel-metric">Up to <span class="good">22°</span> banked turns</p>
+        <p>Parametric 3D Catmull-Rom ribbons across Stadium, Redwood Valley, Sunset Canyon, Shipyard and Glacier Pass — with split routes, chasm jumps and banked chase-camera roll.</p>
       </article>
       <article class="panel reveal">
-        <p class="panel-tag">UI</p>
-        <h3>100% black-slanted UI</h3>
-        <p class="panel-metric">All <span class="good">56 screens</span> audited</p>
-        <p>Every menu, pause screen, settings page and multiplayer end card now shares one crisp slanted dark-glass language — verified at 1280×720 and 1920×1080 with zero layout overflows.</p>
+        <p class="panel-tag">FLEET &amp; PERF</p>
+        <h3>Comic-ink vehicles &amp; big speedups</h3>
+        <p class="panel-metric">8 vehicles · <span class="good">4× faster water</span></p>
+        <p>Every ride gets scale-compensated comic-ink outlines and flush signature kits with zero floating parts. Batched bird flocks cut 100+ draw calls per map, and the analytic water shader runs about 4× faster.</p>
       </article>
     </div>
   </div>
 </section>
 
-<section class="section section-alt" id="features" aria-labelledby="features-title">
+<section class="section section-alt" id="showcase" aria-labelledby="showcase-title">
+  <div class="shell">
+    <header class="section-head reveal">
+      <p class="kicker">VISUAL TOUR · v0.8.8</p>
+      <h2 class="display" id="showcase-title">SEE WHAT'S <span class="accent">NEW</span></h2>
+      <p class="section-lede">Real in-engine screenshots from Cart Slop GP v0.8.8 — Mystery Box mayhem, the rebuilt Garage, the full comic-ink fleet and the new banked ribbon circuits.</p>
+    </header>
+    <div class="showcase-grid">
+      <figure class="showcase-card reveal">
+        <div class="showcase-media">
+          <img src="assets/showcase/v088_mystery_boxes.jpg" alt="Mystery Boxes and the slanted item HUD on the banked Stadium Circuit" width="1280" height="720" loading="lazy">
+        </div>
+        <figcaption class="showcase-body">
+          <p class="panel-tag">ITEMS &amp; HUD</p>
+          <h3>Mystery Boxes &amp; Slanted Item HUD</h3>
+          <p>Roll Ultra Boost (12 s Hyper Overdrive), Mega Shockwave, Slop Trap, Slop Seeker or Triple Turbo right on track, with full 3–8 player sync.</p>
+        </figcaption>
+      </figure>
+      <figure class="showcase-card reveal">
+        <div class="showcase-media">
+          <img src="assets/showcase/v088_garage_cart.jpg" alt="ZZZ-style horizontal-scroll Garage with the RIDES wall and the Hero Shopping Cart" width="1280" height="720" loading="lazy">
+        </div>
+        <figcaption class="showcase-body">
+          <p class="panel-tag">NEW GARAGE</p>
+          <h3>ZZZ Horizontal-Scroll Showcase</h3>
+          <p>An unobstructed 3D showroom turntable paired with an even slanted parallelogram portrait wall, custom illustrated vehicle art and bold electric-lime framing.</p>
+        </figcaption>
+      </figure>
+      <figure class="showcase-card reveal">
+        <div class="showcase-media">
+          <img src="assets/showcase/v088_garage_specs.jpg" alt="Clean SPECS and TUNE screen with the eight-colour PAINT SHOP for the Pro Racer" width="1280" height="720" loading="lazy">
+        </div>
+        <figcaption class="showcase-body">
+          <p class="panel-tag">SPECS &amp; PAINT</p>
+          <h3>Clean Specs, Tuning &amp; Live Paint Shop</h3>
+          <p>Spend 12 racing tune points with live-synced grade badges, then repaint the Pro Racer live across 8 glossy automotive finishes.</p>
+        </figcaption>
+      </figure>
+      <figure class="showcase-card showcase-card--contain reveal">
+        <div class="showcase-media">
+          <img src="assets/showcase/v088_vehicles_roster.jpg" alt="Contact sheet of all eight overhauled comic-ink vehicles shown from front and rear three-quarter angles" width="1440" height="1047" loading="lazy">
+        </div>
+        <figcaption class="showcase-body">
+          <p class="panel-tag">8 VEHICLES</p>
+          <h3>Comic-Ink 3D Vehicle Overhaul</h3>
+          <p>All 8 rides rebuilt with uniform comic-ink outlines, glossy clearcoat, deep-indigo glass and clean flush-mounted details — zero floating clutter.</p>
+        </figcaption>
+      </figure>
+      <figure class="showcase-card reveal">
+        <div class="showcase-media">
+          <img src="assets/showcase/v088_circuit_stadium.jpg" alt="Rebuilt banked Stadium Circuit with its enclosed two-tier grandstands and LED-strip tarmac" width="1280" height="720" loading="lazy">
+        </div>
+        <figcaption class="showcase-body">
+          <p class="panel-tag">CIRCUIT REBUILD</p>
+          <h3>Stadium Circuit (2,107 m)</h3>
+          <p>An enclosed two-tier mega-stadium with banked LED-strip tarmac, the Skywalk jump split, rolling stadium waves and scrolling jumbotrons.</p>
+        </figcaption>
+      </figure>
+      <figure class="showcase-card reveal">
+        <div class="showcase-media">
+          <img src="assets/showcase/v088_circuit_redwood.jpg" alt="Rebuilt Redwood Valley circuit climbing through giant redwoods beside a tall waterfall" width="1280" height="720" loading="lazy">
+        </div>
+        <figcaption class="showcase-body">
+          <p class="panel-tag">CIRCUIT REBUILD</p>
+          <h3>Redwood Valley (2,332 m)</h3>
+          <p>A +34 m autumn mountain climb through 70 m giant redwoods, with the 16 m Broken Bridge jump, the River-Ford shortcut and a 42 m waterfall.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" aria-labelledby="features-title">
   <div class="shell">
     <header class="section-head reveal">
       <p class="kicker">THE GAME</p>
@@ -160,7 +233,7 @@
       <article class="feature reveal">
         <span class="feature-num">02</span>
         <h3>Hero cart &amp; paint shop</h3>
-        <p>Race the coaxial twin-thruster Hero Shopping Cart or a Pro Racer, then take it to the 8-colour live paint shop before the race starts.</p>
+        <p>Pick from 8 comic-ink rides — the twin-thruster Hero Shopping Cart, the Pro Racer and more — in the new ZZZ showroom Garage, then take it to the 8-colour live paint shop.</p>
       </article>
       <article class="feature reveal">
         <span class="feature-num">03</span>
@@ -186,7 +259,7 @@
   </div>
 </section>
 
-<section class="section" id="modes" aria-labelledby="modes-title">
+<section class="section section-alt" id="modes" aria-labelledby="modes-title">
   <div class="shell">
     <header class="section-head reveal">
       <p class="kicker">FIVE WAYS TO RACE</p>
@@ -217,7 +290,7 @@
   </div>
 </section>
 
-<section class="section section-alt" id="multiplayer" aria-labelledby="mp-title">
+<section class="section" id="multiplayer" aria-labelledby="mp-title">
   <div class="shell mp-shell">
     <div class="mp-copy reveal">
       <p class="kicker">ONLINE &amp; LAN</p>
@@ -245,10 +318,10 @@
   </div>
 </section>
 
-<section class="section download" id="download" aria-labelledby="download-title">
+<section class="section section-alt download" id="download" aria-labelledby="download-title">
   <div class="shell">
     <header class="section-head reveal">
-      <p class="kicker">RELEASE 0.8.7</p>
+      <p class="kicker">RELEASE 0.8.8</p>
       <h2 class="display" id="download-title">GET THE <span class="accent">GAME</span></h2>
       <p class="section-lede">Free to download, no account needed. Pick a platform or play instantly in the browser.</p>
     </header>
@@ -294,6 +367,7 @@
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <a href="#highlights">What's new</a>
+      <a href="#showcase">Showcase</a>
       <a href="#modes">Modes</a>
       <a href="#download">Download</a>
       <a href="https://github.com/HOT18594/CartSlopGP" rel="noopener">GitHub</a>

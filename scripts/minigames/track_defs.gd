@@ -29,18 +29,15 @@ const THEME_ROOT: String = "res://scripts/minigames/maps/"
 
 const StadiumGrid := preload("res://scripts/minigames/maps/stadium/stadium_grid.gd")
 const MeadowGrid := preload("res://scripts/minigames/maps/meadow/meadow_grid.gd")
-const CanyonGrid := preload("res://scripts/minigames/maps/canyon/canyon_grid.gd")
-const DockyardGrid := preload("res://scripts/minigames/maps/dockyard/dockyard_grid.gd")
-const GlacierCourse := preload("res://scripts/minigames/maps/glacier/glacier_course.gd")
 
 const PRESETS: Array[Dictionary] = [
 	{
 		"id": "stadium",
 		"kind": KIND_MAP,
 		"name": "STADIUM CIRCUIT",
-		"desc": "Open grand prix arena circuit: wide sweeping pit straight, technical S-bends climbing to a 9.0 m sky-bridge, kicker jump and lush infield park.",
-		"tagline": "Wide open grand prix straights, sky-bridge jump and terraced arena vistas.",
-		"lap_length": 1486,
+		"desc": "Colossal 2,107 m enclosed championship mega-arena: 22° banked Colosseum & Nitro Bowls, coated LED-strip tarmac, Skywalk Jump split route, terracotta rallycross infield, cheering stadium-wave crowds & startling road birds.",
+		"tagline": "22° banked mega-arena bowls, LED tarmac, Skywalk Jump split & rallycross infield.",
+		"lap_length": 2107,
 		"difficulty": "EASY",
 		"preview": "preview_stadium.png",
 		"theme": THEME_ROOT + "stadium_theme.gd",
@@ -83,20 +80,22 @@ const PRESETS: Array[Dictionary] = [
 			{"at": 0.0, "height": 0.0},
 		],
 		"surfaces": [
-			{"kind": "normal", "from": 0.0, "to": 1.0},
+			{"kind": "normal", "from": 0.0, "to": 0.5127},
+			{"kind": "dirt", "from": 0.5127, "to": 0.8680},
+			{"kind": "normal", "from": 0.8680, "to": 1.0},
 		],
 		"palette": {
-			"ground": Color("6fae4a"), "sky": Color("bfe9ff"),
-			"haze": Color("cfe8d4"), "kerb": Color("c23a2c"),
+			"ground": Color("5ab82c"), "sky": Color("1f84e0"),
+			"haze": Color("cde9f8"), "kerb": Color("e03628"),
 		},
 	},
 	{
 		"id": "meadow",
 		"kind": KIND_MAP,
 		"name": "REDWOOD VALLEY",
-		"desc": "Open redwood valley & alpine meadow circuit: wildflower sweepers climbing to a 9.0 m mountain overlook, stone river viaduct, waterwheel mill and forest dirt trail.",
-		"tagline": "Open redwood meadows, river bridge viaduct, waterfall cove and dirt trail.",
-		"lap_length": 1443,
+		"desc": "Epic 2,332 m Great Smoky Mountains autumn wilderness: +34 m cliffside mountain ascent, ancient redwoods, 16 m Broken Bridge gorge jump & river-ford shortcut, 42 m waterfall pass-by over wet stone & sawmill waterwheel.",
+		"tagline": "Smoky Mountains autumn climb, broken gorge bridge, 42 m waterfall & redwood dirt trails.",
+		"lap_length": 2332,
 		"difficulty": "MEDIUM",
 		"preview": "preview_meadow.png",
 		"theme": THEME_ROOT + "meadow_theme.gd",
@@ -141,22 +140,25 @@ const PRESETS: Array[Dictionary] = [
 			{"at": 0.0, "height": 0.0},
 		],
 		"surfaces": [
-			{"kind": "normal", "from": 0.0, "to": 0.72},
-			{"kind": "dirt", "from": 0.72, "to": 0.93},
-			{"kind": "normal", "from": 0.93, "to": 1.0},
+			{"kind": "dirt", "from": 0.000, "to": 0.788},
+			{"kind": "normal", "from": 0.788, "to": 0.836},
+			{"kind": "dirt", "from": 0.836, "to": 0.874},
+			{"kind": "wet", "from": 0.874, "to": 0.952},
+			{"kind": "normal", "from": 0.952, "to": 0.986},
+			{"kind": "dirt", "from": 0.986, "to": 1.000},
 		],
 		"palette": {
-			"ground": Color("68ab48"), "sky": Color("aee6f8"),
-			"haze": Color("cfe9d8"), "kerb": Color("c9562c"),
+			"ground": Color("8d5e2b"), "sky": Color("7ea4bd"),
+			"haze": Color("d8dfd6"), "kerb": Color("c9562c"),
 		},
 	},
 	{
 		"id": "canyon",
 		"kind": KIND_MAP,
 		"name": "SUNSET CANYON",
-		"desc": "Open red-rock mesa & desert oasis canyon: wide 12.0 m mesa rim skyway, sculpted natural stone arches, palm-lined spring oasis and desert switchbacks.",
-		"tagline": "Open 12 m mesa skyway, sculpted stone arches and palm oasis.",
-		"lap_length": 1620,
+		"desc": "Super-grand 2,323 m red-rock mesa & desert oasis circuit: climb +48 m past towering 160 m stratified plateaus, roar through a colossal natural sandstone arch, take the seamless Rim-Ledge split, leap a 15.5 m Old-West mine trestle gorge, and race alongside a steaming cliffside mine train.",
+		"tagline": "+48 m mesa climb, drive-through sandstone arch, mine trestle jump & steaming desert train.",
+		"lap_length": 2323,
 		"difficulty": "MEDIUM",
 		"preview": "preview_canyon.png",
 		"theme": THEME_ROOT + "canyon_theme.gd",
@@ -202,14 +204,12 @@ const PRESETS: Array[Dictionary] = [
 			".......................",
 		],
 		"elevation": [
-			{"at": 0.0, "height": 12.0},
+			{"at": 0.0, "height": 48.0},
 		],
 		"surfaces": [
-			{"kind": "normal", "from": 0.0, "to": 0.40},
-			{"kind": "dirt", "from": 0.40, "to": 0.61},
-			{"kind": "wet", "from": 0.61, "to": 0.72},
-			{"kind": "dirt", "from": 0.72, "to": 0.85},
-			{"kind": "normal", "from": 0.85, "to": 1.0},
+			{"kind": "normal", "from": 0.0000, "to": 0.9045},
+			{"kind": "wet", "from": 0.9045, "to": 0.9765},
+			{"kind": "normal", "from": 0.9765, "to": 1.0000},
 		],
 		"palette": {
 			"ground": Color("d97a46"), "sky": Color("ffb978"),
@@ -219,10 +219,10 @@ const PRESETS: Array[Dictionary] = [
 	{
 		"id": "dockyard",
 		"kind": KIND_MAP,
-		"name": "DOCKYARD QUAY",
-		"desc": "Open multi-level container port: 7.5 m crane-deck overpass, harbourside chicane, colourful container yard, wet seawall straight past bobbing cargo ships and lighthouse.",
-		"tagline": "Open 7.5 m crane-deck overpass, harbour chicane and seaside cargo ships.",
-		"lap_length": 1529,
+		"name": "SHIPYARD CIRCUIT",
+		"desc": "Dynamic 2,150 m sunlit mega-harbor circuit: roar right onto and through the colossal SS SLOPFREIGHT cargo ship container canyon, fly across an elevated container-catwalk split route, launch a 14.5 m bascule drawbridge jump over cruising tugboats, dodge swinging gantry cranes & startling harbor seagulls.",
+		"tagline": "Drive through the SS SLOPFREIGHT cargo ship, catwalk split, bascule drawbridge jump & moving gantry cranes.",
+		"lap_length": 2150,
 		"difficulty": "HARD",
 		"preview": "preview_dockyard.png",
 		"theme": THEME_ROOT + "dockyard_theme.gd",
@@ -263,22 +263,22 @@ const PRESETS: Array[Dictionary] = [
 			{"at": 0.0, "height": 7.5},
 		],
 		"surfaces": [
-			{"kind": "normal", "from": 0.0, "to": 0.46},
-			{"kind": "wet", "from": 0.46, "to": 0.72},
-			{"kind": "normal", "from": 0.72, "to": 1.0},
+			{"kind": "normal", "from": 0.0000, "to": 0.7445},
+			{"kind": "wet", "from": 0.7445, "to": 0.9556},
+			{"kind": "normal", "from": 0.9556, "to": 1.0000},
 		],
 		"palette": {
-			"ground": Color("7d8b93"), "sky": Color("a8d8f2"),
-			"haze": Color("a8d4e8"), "kerb": Color("e8c34a"),
+			"ground": Color("2a86b8"), "sky": Color("1f84e0"),
+			"haze": Color("c2ecff"), "kerb": Color("ffcb28"),
 		},
 	},
 	{
 		"id": "glacier",
 		"kind": KIND_MAP,
 		"name": "GLACIER PASS",
-		"desc": "High-alpine cliffside switchbacks & broken glacier chasm jumps: 13.5 m sheer mountain pass, weight-balanced cliff leaps, giant glowing turquoise ice crystals, warm lantern guardrails, overhead gondolas and Northern Lights.",
-		"tagline": "13.5 m cliffside mountain pass, broken glacier chasm jumps, glowing crystals & aurora skies.",
-		"lap_length": 1923,
+		"desc": "Super-grand 2,381 m alpine cathedral & aurora mountain pass: climb +56 m up towering Matterhorn switchbacks, roar through a translucent Crystal Ice Cavern, carve across the seamless Ice-Bridge split, leap a 16 m frozen crevasse gorge, and race under moving ski-lift gondolas & Northern Lights.",
+		"tagline": "+56 m alpine pass, Crystal Ice Cavern, crevasse jump, moving gondolas & Northern Lights.",
+		"lap_length": 2381,
 		"difficulty": "EXPERT",
 		"preview": "preview_glacier.png",
 		"theme": THEME_ROOT + "glacier_theme.gd",
@@ -324,23 +324,17 @@ const PRESETS: Array[Dictionary] = [
 			".........................",
 		],
 		"elevation": [
-			{"at": 0.0, "height": 13.5},
-			{"at": 0.17, "height": 13.5},
-			{"at": 0.27, "height": 9.0},
-			{"at": 0.36, "height": 9.0},
-			{"at": 0.49, "height": 3.0},
-			{"at": 0.56, "height": 1.5},
-			{"at": 0.77, "height": 1.5},
-			{"at": 0.86, "height": 6.0},
-			{"at": 0.93, "height": 9.0},
-			{"at": 0.98, "height": 13.5},
+			{"at": 0.0, "height": 3.0},
+			{"at": 0.50, "height": 56.0},
+			{"at": 0.86, "height": 22.0},
+			{"at": 0.98, "height": 3.0},
 		],
 		"surfaces": [
-			{"kind": "normal", "from": 0.0, "to": 0.24},
-			{"kind": "ice", "from": 0.24, "to": 0.42},
-			{"kind": "normal", "from": 0.42, "to": 0.52},
-			{"kind": "ice", "from": 0.52, "to": 0.76},
-			{"kind": "normal", "from": 0.76, "to": 1.0},
+			{"kind": "normal", "from": 0.0000, "to": 0.5000},
+			{"kind": "ice", "from": 0.5000, "to": 0.6250},
+			{"kind": "normal", "from": 0.6250, "to": 0.8650},
+			{"kind": "ice", "from": 0.8650, "to": 0.9550},
+			{"kind": "normal", "from": 0.9550, "to": 1.0000},
 		],
 		"palette": {
 			"ground": Color("cfe6f7"), "sky": Color("0b163c"),
@@ -478,6 +472,9 @@ static func is_minigame(preset: Dictionary) -> bool:
 
 
 static func _course_of(id: String) -> Dictionary:
+	# All 5 AAA circuits (`stadium`, `meadow`, `canyon`, `dockyard`, `glacier`)
+	# build bespoke RibbonTrack courses via KenneyTiles._try_build_ribbon() and
+	# carry their authoritative surfaces/metadata directly in PRESETS.
 	match id:
 		"stadium":
 			return {
@@ -488,25 +485,6 @@ static func _course_of(id: String) -> Dictionary:
 			return {
 				"grid": MeadowGrid.grid_rows(),
 				"heights": MeadowGrid.heights(),
-				"surfaces": MeadowGrid.surfaces(),
-			}
-		"canyon":
-			return {
-				"grid": CanyonGrid.grid_rows(),
-				"heights": CanyonGrid.heights(),
-				"surfaces": CanyonGrid.surfaces(),
-			}
-		"dockyard":
-			return {
-				"grid": DockyardGrid.grid_rows(),
-				"heights": DockyardGrid.heights(),
-				"surfaces": DockyardGrid.surfaces(),
-			}
-		"glacier":
-			return {
-				"grid": GlacierCourse.grid(),
-				"heights": GlacierCourse.heights(),
-				"surfaces": GlacierCourse.surfaces(),
 			}
 	return {}
 
