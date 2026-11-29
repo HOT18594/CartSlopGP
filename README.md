@@ -41,7 +41,7 @@ Animated 3D **Mystery Box** rows now line every circuit — including bonus risk
 - **Full 3–8 player host-relayed sync** — boxes, rolls, traps, rockets, shockwaves and overdrive timers are all host-authoritative and mirrored to every peer, so a Seeker fired on one screen chases the same target on all of them.
 - **Comfort-aware presentation** — the roulette stops strobing under Reduced Motion and the ability dock prompt follows whichever controller or keyboard you touched last.
 
-### Zenless Zone Zero–Inspired Horizontal-Scroll Garage
+### Horizontal-Scroll Garage
 
 | ![New Horizontal-Scroll Garage](docs/assets/showcase/v088_garage_cart.jpg) | ![Specs, Tuning & Live Paint Shop](docs/assets/showcase/v088_garage_specs.jpg) |
 | :---: | :---: |
